@@ -360,15 +360,14 @@ export function planeMesh(team, mine, skin) {
   const s = cleanSkin(skin), col = i => COLORS[i][1] ?? TEAM[team];
   const g = new THREE.Group();
   const body = paintMat(col(s.paint)), tips = paintMat(col(s.tips)), ring = paintMat(col(s.ring), { metalness: 0.45, roughness: 0.2 });
-  const cream = paintMat(0xf1f3f8), stripe = paintMat(0xf1f3f8, { polygonOffset: true, polygonOffsetFactor: -3 }), dark = soft(0x161b26, { roughness: 0.4 }), steel = metal(0xaeb7c6);
+  const stripe = paintMat(0xf1f3f8, { polygonOffset: true, polygonOffsetFactor: -3 }), dark = soft(0x161b26, { roughness: 0.4 }), steel = metal(0xaeb7c6);
   // fuselagem, capô do motor, faixas e anel traseiro
   add(g, hull(-2.15, 1.93), body);
-  add(g, hull(1.42, 1.93, 0.012), cream);
+  add(g, hull(1.42, 1.93, 0.012), body);
   add(g, hull(1.34, 1.42, 0.022), ring);
   add(g, new THREE.TorusGeometry(0.385, 0.045, 8, 28), steel, 0, 0, 1.93);
   add(g, new THREE.CircleGeometry(0.39, 40), dark, 0, 0, 1.915);
   for (const z of [-1.12, -0.8]) { const [rx, ry, cy] = bodyAt(z); add(g, new THREE.TorusGeometry(1, 0.045, 6, 32), ring, 0, cy, z).scale.set(rx + 0.025, ry + 0.025, 0.6); }
-  for (const a of [1.72, -1.72]) add(g, surface(20, 2, (u, v) => { const z = -0.76 + 2.08 * u, [rx, ry, cy] = bodyAt(z), an = a + (v - 0.5) * 0.17 * Math.sin(Math.PI * Math.min(1, u * 1.15 + 0.05)); return [Math.sin(an) * (rx + 0.008), cy + Math.cos(an) * (ry + 0.008), z]; }), cream).geometry.userData.angle = () => a;
   // asas, estabilizadores e leme
   const main = wingShape({ root: 0.3, span: 2.3, chord: 1.45, taper: 0.55, sweep: { z: 0.95, back: 0.45 }, y: -0.14, dihedral: 0.3, thick: 0.075 });
   const tail = wingShape({ root: 0.15, span: 0.98, chord: 0.72, taper: 0.55, sweep: { z: -1.4, back: 0.32 }, y: 0.14, dihedral: 0.06, thick: 0.065 });
@@ -415,7 +414,7 @@ export function planeMesh(team, mine, skin) {
     add(flame, geo, glow(0xffffff, { vertexColors: true, transparent: true, opacity: Math.min(1, o * 1.25), depthWrite: false, side: THREE.DoubleSide }));
   }
   add(g, new THREE.CylinderGeometry(0.15, 0.12, 0.22, 28, 1, true), metal(0x6c7484, { side: THREE.DoubleSide }), 0, 0.12, -2.16, Math.PI / 2);
-  if (s.decal) applyLivery(g.children.filter(o => o.isMesh && [body, tips, cream, stripe].includes(o.material)), s.decal);
+  if (s.decal) applyLivery(g.children.filter(o => o.isMesh && [body, tips, stripe].includes(o.material)), s.decal);
   // marcador acima: seta verde no seu avião; nos outros, losango na cor do time
   if (mine) add(g, cone(0.4, 0.7, 4), glow(0x6dff9a), 0, 2.75, 0, Math.PI);
   else if (team !== null) add(g, new THREE.OctahedronGeometry(0.26), glow(TEAM[team]), 0, 2.55, 0);
