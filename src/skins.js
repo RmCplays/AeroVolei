@@ -35,6 +35,7 @@ function livTex(i) {
 }
 /** aplica a pintura sobre as peças, projetando de cima e de lado */
 function applyLivery(meshes, i) {
+  const wrap = LIVERIES[i][1].top === LIVERIES[i][1].side;
   const u = livTex(i), v = new THREE.Vector3(), nm = new THREE.Matrix3();
   for (const o of meshes) {
     o.updateMatrix(); nm.getNormalMatrix(o.matrix);
@@ -43,12 +44,17 @@ function applyLivery(meshes, i) {
       for (let k = 0; k < a.count; k++) { v.fromBufferAttribute(a, k); f(); v.toArray(out, k * 3); }
       o.geometry.setAttribute(to, new THREE.BufferAttribute(out, 3));
     }
+    const angle = wrap && o.geometry.userData.angle;
+    if (angle) {
+      const pos = o.geometry.attributes.livPos, nor = o.geometry.attributes.livNor;
+      for (let k = 0; k < pos.count; k++) { pos.setX(k, angle(k) * 0.58); nor.setXYZ(k, 0, 1, 0); }
+    }
     o.material.customProgramCacheKey = () => 'livery';
     o.material.onBeforeCompile = sh => {
       sh.uniforms.livTop = u.top; sh.uniforms.livSide = u.side;
       sh.vertexShader = 'attribute vec3 livPos, livNor; varying vec3 vLP, vLN;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvLP = livPos; vLN = livNor;');
       sh.fragmentShader = 'uniform sampler2D livTop, livSide; varying vec3 vLP, vLN;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-        float lw = smoothstep(0.4, 0.6, abs(vLN.x) / (abs(vLN.x) + abs(vLN.y) + 1e-4));
+        float lw = smoothstep(0.47, 0.53, abs(vLN.x) / (abs(vLN.x) + abs(vLN.y) + 1e-4));
         vec4 lt = texture2D(livTop, vLP.xz / 5.4 + 0.5), ls = texture2D(livSide, vec2(vLP.z / 5.4 + 0.5, (vLP.y + 1.0) / 2.7));
         vec4 lv = mix(lt, ls, lw);
         diffuseColor.rgb = mix(diffuseColor.rgb, lv.rgb / max(lv.a, 1e-3), lv.a);`).replace('lv.rgb / max(lv.a, 1e-3)', 'lv.rgb');
@@ -326,10 +332,15 @@ function surface(nu, nv, f, flip = false) {
   for (let i = 0; i <= nu; i++) { const a = i * w, b = a + nv; if (Math.hypot(pos[a * 3] - pos[b * 3], pos[a * 3 + 1] - pos[b * 3 + 1], pos[a * 3 + 2] - pos[b * 3 + 2]) < 1e-4) { const x = n.getX(a) + n.getX(b), y = n.getY(a) + n.getY(b), z = n.getZ(a) + n.getZ(b), l = Math.hypot(x, y, z) || 1; n.setXYZ(a, x / l, y / l, z / l); n.setXYZ(b, x / l, y / l, z / l); } }
   return g;
 }
-const hull = (z0, z1, grow = 0, a0 = 0, a1 = Math.PI * 2) => surface(Math.ceil((z1 - z0) * 8) + 2, 28, (u, v) => {
-  const z = z0 + (z1 - z0) * u, [rx, ry, cy] = bodyAt(z), a = a0 + (a1 - a0) * v;
-  return [Math.sin(a) * (rx + grow), cy + Math.cos(a) * (ry + grow), z];
-}, true);
+const hull = (z0, z1, grow = 0, a0 = -Math.PI, a1 = Math.PI) => {
+  const nu = Math.ceil((z1 - z0) * 8) + 2, nv = 28;
+  const g = surface(nu, nv, (u, v) => {
+    const z = z0 + (z1 - z0) * u, [rx, ry, cy] = bodyAt(z), a = a0 + (a1 - a0) * v;
+    return [Math.sin(a) * (rx + grow), cy + Math.cos(a) * (ry + grow), z];
+  });
+  g.userData.angle = k => a0 + (a1 - a0) * (k % (nv + 1)) / nv;
+  return g;
+};
 /* asa: perfil aerodinâmico, afunilada e com ponta arredondada. s = 0 na raiz, 1 na ponta */
 function wingShape({ root, span, chord, taper, sweep, y, dihedral, thick }) {
   return (s) => {
@@ -356,9 +367,8 @@ export function planeMesh(team, mine, skin) {
   add(g, hull(1.34, 1.42, 0.022), ring);
   add(g, new THREE.TorusGeometry(0.385, 0.045, 8, 28), steel, 0, 0, 1.93);
   add(g, new THREE.CircleGeometry(0.39, 40), dark, 0, 0, 1.915);
-  add(g, hull(-1.12, -0.8, 0.028), ring);
   for (const z of [-1.12, -0.8]) { const [rx, ry, cy] = bodyAt(z); add(g, new THREE.TorusGeometry(1, 0.045, 6, 32), ring, 0, cy, z).scale.set(rx + 0.025, ry + 0.025, 0.6); }
-  for (const a of [1.72, -1.72]) add(g, surface(20, 2, (u, v) => { const z = -0.76 + 2.08 * u, [rx, ry, cy] = bodyAt(z), an = a + (v - 0.5) * 0.17 * Math.sin(Math.PI * Math.min(1, u * 1.15 + 0.05)); return [Math.sin(an) * (rx + 0.008), cy + Math.cos(an) * (ry + 0.008), z]; }, true), cream);
+  for (const a of [1.72, -1.72]) add(g, surface(20, 2, (u, v) => { const z = -0.76 + 2.08 * u, [rx, ry, cy] = bodyAt(z), an = a + (v - 0.5) * 0.17 * Math.sin(Math.PI * Math.min(1, u * 1.15 + 0.05)); return [Math.sin(an) * (rx + 0.008), cy + Math.cos(an) * (ry + 0.008), z]; }), cream).geometry.userData.angle = () => a;
   // asas, estabilizadores e leme
   const main = wingShape({ root: 0.3, span: 2.3, chord: 1.45, taper: 0.55, sweep: { z: 0.95, back: 0.45 }, y: -0.14, dihedral: 0.3, thick: 0.075 });
   const tail = wingShape({ root: 0.15, span: 0.98, chord: 0.72, taper: 0.55, sweep: { z: -1.4, back: 0.32 }, y: 0.14, dihedral: 0.06, thick: 0.065 });
@@ -373,14 +383,16 @@ export function planeMesh(team, mine, skin) {
   if (s.decal !== 1 && s.decal !== 2) for (const side of [1, -1]) for (let i = 0; i < 3; i++) { const e = add(g, new THREE.CylinderGeometry(0.05, 0.065, 0.24, 16), steel, side * 0.6, -0.16, 1.26 - i * 0.2, -1.15, 0, side * 0.3); orb(e, dark, 0, -0.12, 0, 0.042, 0.015, 0.042); }
   // cabine aberta: borda, para-brisa e piloto
   // cúpula redonda e pequena, do tamanho do aquário, com a cabeça dentro
-  add(g, hull(-0.18, 0.66, 0.006, -0.7, 0.7), dark);
   const aqua = s.cockpit === 1;
-  const rim = Array.from({ length: 40 }, (_, i) => {
-    const a = i / 40 * Math.PI * 2, x = Math.sin(a) * 0.43, z = 0.24 + Math.cos(a) * 0.44, [rx, ry, cy] = bodyAt(z);
-    return new THREE.Vector3(x, cy + ry * Math.sqrt(Math.max(0, 1 - (x / rx) ** 2)) + 0.015, z);
-  });
+  // fundo escuro e borda da cabine, assentados sobre a fuselagem
+  const onTop = (u, a, lift) => {
+    const x = Math.sin(a) * 0.43 * u, z = 0.24 + Math.cos(a) * 0.44 * u, [rx, ry, cy] = bodyAt(z);
+    return [x, cy + ry * Math.sqrt(Math.max(0, 1 - (x / rx) ** 2)) + lift, z];
+  };
+  add(g, surface(6, 40, (u, v) => onTop(u, v * Math.PI * 2, 0.012)), dark);
+  const rim = Array.from({ length: 40 }, (_, i) => new THREE.Vector3(...onTop(1, i / 40 * Math.PI * 2, 0.015)));
   add(g, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rim, true), 40, 0.032, 6, true), metal(0x50565f, { roughness: 0.4 }));
-  const cockpit = new THREE.Group(); cockpit.position.set(0, aqua ? 0.36 : 0.47, 0.24); cockpit.scale.setScalar(aqua ? 0.85 : 0.64); g.add(cockpit);
+  const cockpit = new THREE.Group(); cockpit.position.set(0, aqua ? 0.36 : 0.41, 0.24); cockpit.scale.setScalar(aqua ? 0.85 : 0.64); g.add(cockpit);
   COCKPITS[s.cockpit][2](cockpit);
   mute(cockpit);
   if (!aqua) add(g, new THREE.SphereGeometry(0.52, 24, 16), glassMat(0xcfe6f2, 0.15, { envMapIntensity: 1.8 }), 0, 0.88, 0.24);
