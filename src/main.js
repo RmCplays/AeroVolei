@@ -54,7 +54,7 @@ let meshes = [];
 const sparks = [];
 function burst(x, y, z, color, n) {
   for (let i = 0; i < n; i++) {
-    const m = add(new THREE.BoxGeometry(0.35, 0.35, 0.35), glow(color), x, y, z);
+    const m = add(new THREE.IcosahedronGeometry(0.22, 1), glow(color), x, y, z);
     sparks.push({ m, v: new THREE.Vector3(Math.random() - .5, Math.random() - .5, Math.random() - .5).multiplyScalar(30), t: 0.4 + Math.random() * 0.4 });
   }
 }

@@ -57,6 +57,9 @@ function spots(n, min = 8, max = 150, free = () => true) {
   }
   return out;
 }
+let dotTex;
+/** pontos redondos para neve e estrelas (sem isso aparecem como quadrados) */
+const points = o => new THREE.PointsMaterial({ map: dotTex ??= canvasTex(32, c => { c.fillStyle = '#fff'; c.beginPath(); c.arc(16, 16, 15, 0, 7); c.fill(); }), alphaTest: 0.5, ...o });
 function canvasTex(size, draw) {
   const c = document.createElement('canvas'); c.width = c.height = size;
   draw(c.getContext('2d'), size);
@@ -228,7 +231,7 @@ export const MAPS = {
     ground(g, 0xeef4fb); mountains(g, 0x6d7f9c, 0xffffff, 40); clouds(g, 0xf4f8ff, 14);
     pines(g, spots(240, 8, 160), 0x2c5a52, 0xf4f8ff);
     for (const [x, z] of spots(14, 8, 80)) { const w = mat(0xffffff); one(g, smooth, w, x, 1.8, z, 2, 2, 2); one(g, smooth, w, x, 4.4, z, 1.3, 1.3, 1.3); one(g, cone, mat(0xff7a00), x, 4.4, z + 1.7, 0.25, 1.2, 0.25, 0, Math.PI / 2); one(g, cyl, mat(0x222222), x, 6, z, 0.8, 1.2, 0.8); }
-    const flakes = new THREE.Points(new THREE.BufferGeometry().setFromPoints(Array.from({ length: 900 }, () => new THREE.Vector3(rnd(-90, 90), rnd(0, 60), rnd(-100, 100)))), new THREE.PointsMaterial({ color: 0xffffff, size: 0.35 }));
+    const flakes = new THREE.Points(new THREE.BufferGeometry().setFromPoints(Array.from({ length: 900 }, () => new THREE.Vector3(rnd(-90, 90), rnd(0, 60), rnd(-100, 100)))), points({ color: 0xffffff, size: 0.4 }));
     g.add(flakes);
     return (dt) => { flakes.position.y -= dt * 5; if (flakes.position.y < -20) flakes.position.y = 0; };
   } },
@@ -264,7 +267,7 @@ export const MAPS = {
   espaco: { name: 'Espaço', top: 0x02030c, sky: 0x0b1430, fog: [90, 330], build(g) {
     const stars = [];
     for (let i = 0; i < 700; i++) { const a = rnd(0, 6.283), r = rnd(130, 200); stars.push(new THREE.Vector3(Math.cos(a) * r, rnd(-40, 130), Math.sin(a) * r)); }
-    g.add(new THREE.Points(new THREE.BufferGeometry().setFromPoints(stars), new THREE.PointsMaterial({ color: 0xcdd9ff, size: 0.9, fog: false })));
+    g.add(new THREE.Points(new THREE.BufferGeometry().setFromPoints(stars), points({ color: 0xcdd9ff, size: 1, fog: false })));
     const planet = one(g, ball, mat(0xc7784a, { fog: false }), -130, 40, 150, 30, 30, 30);
     one(g, new THREE.TorusGeometry(44, 2.5, 4, 48), mat(0xe8c48a, { fog: false }), -130, 40, 150, 1, 1, 0.3, 0, 1.3);
     one(g, ball, mat(0x6f86c9, { fog: false }), 140, 70, -140, 14, 14, 14);
