@@ -56,12 +56,18 @@ const shadow = flat(new THREE.CircleGeometry(A.BR, 28), 0x000000, 0.5);
 const landing = flat(new THREE.RingGeometry(2.3, 3.1, 36), 0xffe14a, 0.95);
 const drop = lines([[0, 0, 0], [0, 1, 0]], 0xffffff, 0.3);
 
-function planeMesh(team, mine) {
-  const g = new THREE.Group(), body = mat(TEAM[team]), white = mat(0xe8eefc), dark = mat(0x222838);
+const COLORS = [['Do time', null], ['Vermelho', 0xd7141a], ['Vinho', 0x7b1023], ['Laranja', 0xff7a00], ['Amarelo', 0xffd400], ['Dourado', 0xc99a2e],
+  ['Verde limão', 0x8ce000], ['Verde', 0x0d9b4a], ['Verde escuro', 0x0b4d32], ['Azul claro', 0x35c6f4], ['Azul', 0x1756d6], ['Azul marinho', 0x14235c],
+  ['Roxo', 0x7a2bd1], ['Rosa', 0xff4fa3], ['Branco', 0xf4f6f8], ['Prata', 0xb4bcc6], ['Cinza', 0x5b626b], ['Preto', 0x15171b]];
+const colorId = v => (Number.isInteger(+v) && +v >= 0 && +v < COLORS.length ? +v : 0);
+function planeMesh(team, mine, color = 0) {
+  const g = new THREE.Group(), paint = mat(COLORS[colorId(color)][1] ?? TEAM[team]), body = paint, stripe = mat(TEAM[team], { emissive: TEAM[team], emissiveIntensity: 0.35 }), white = mat(0xe8eefc), dark = mat(0x222838);
   add(new THREE.CylinderGeometry(0.55, 0.3, 3, 10), body, 0, 0, -0.1, g).rotation.x = Math.PI / 2;
   add(new THREE.ConeGeometry(0.55, 0.9, 10), white, 0, 0, 1.85, g).rotation.x = Math.PI / 2;
   add(new THREE.BoxGeometry(4.6, 0.16, 1.1), body, 0, 0, 0.25, g);
-  for (const x of [-2.25, 2.25]) add(new THREE.BoxGeometry(0.3, 0.2, 1.15), white, x, 0, 0.25, g);
+  for (const x of [-2.1, 2.1]) add(new THREE.BoxGeometry(0.65, 0.22, 1.16), stripe, x, 0, 0.25, g);
+  add(new THREE.TorusGeometry(0.52, 0.1, 6, 20), stripe, 0, 0, -0.7, g);
+  add(new THREE.BoxGeometry(0.18, 0.3, 0.72), stripe, 0, 0.95, -1.45, g);
   add(new THREE.BoxGeometry(1.8, 0.12, 0.6), white, 0, 0, -1.45, g);
   add(new THREE.BoxGeometry(0.14, 0.9, 0.7), body, 0, 0.5, -1.45, g);
   add(new THREE.SphereGeometry(0.42, 10, 8), dark, 0, 0.42, 0.5, g);
@@ -82,14 +88,46 @@ function burst(x, y, z, color, n) {
 }
 
 /* ---------- som ---------- */
-let actx, muted = store.get('mute', '0') === '1';
-function beep(freq, dur, type = 'sine', vol = 0.15, slide = 0) {
-  if (muted || !actx) return;
-  const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime;
-  o.type = type; o.frequency.setValueAtTime(freq, t);
-  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(40, freq + slide), t + dur);
-  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-  o.connect(g).connect(actx.destination); o.start(); o.stop(t + dur);
+const audio = { master: +store.get('vmaster', 80), sfx: +store.get('vsfx', 80), music: +store.get('vmusic', 40), engine: +store.get('vengine', 30) };
+let actx, gains, engine, muted = store.get('mute', '0') === '1';
+function applyVolume() {
+  if (!actx) return;
+  gains.master.gain.value = muted ? 0 : audio.master / 100;
+  for (const k of ['sfx', 'music']) gains[k].gain.value = audio[k] / 100;
+}
+function initAudio() {
+  if (actx) { actx.resume(); return; }
+  try { actx = new AudioContext(); } catch { return; }
+  gains = { master: actx.createGain(), sfx: actx.createGain(), music: actx.createGain(), engine: actx.createGain() };
+  gains.master.connect(actx.destination);
+  for (const k of ['sfx', 'music', 'engine']) gains[k].connect(gains.master);
+  const o = actx.createOscillator(), f = actx.createBiquadFilter();
+  o.type = 'sawtooth'; o.frequency.value = 60; f.type = 'lowpass'; f.frequency.value = 300;
+  o.connect(f).connect(gains.engine); o.start(); engine = o;
+  gains.engine.gain.value = 0;
+  applyVolume();
+  setInterval(music, 100);
+}
+function note(freq, at, dur, type, vol, out, slide = 0) {
+  const o = actx.createOscillator(), g = actx.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, at);
+  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(40, freq + slide), at + dur);
+  g.gain.setValueAtTime(vol, at); g.gain.exponentialRampToValueAtTime(0.001, at + dur);
+  o.connect(g).connect(out); o.start(at); o.stop(at + dur);
+}
+function beep(freq, dur, type = 'sine', vol = 0.15, slide = 0) { if (actx) note(freq, actx.currentTime, dur, type, vol, gains.sfx, slide); }
+// música: baixo e arpejo sobre quatro acordes
+const CHORDS = [[110, 220, 261.6, 329.6], [87.3, 174.6, 220, 261.6], [130.8, 261.6, 329.6, 392], [98, 196, 246.9, 293.7]];
+let beat = 0, nextAt = 0;
+function music() {
+  if (!actx || actx.state !== 'running') return;
+  if (nextAt < actx.currentTime) nextAt = actx.currentTime + 0.05;
+  while (nextAt < actx.currentTime + 0.3) {
+    const c = CHORDS[(beat >> 3) % 4];
+    if (beat % 2 === 0) note(c[0], nextAt, 0.28, 'triangle', 0.22, gains.music);
+    note(c[1 + [0, 1, 2, 1][beat % 4]] * 2, nextAt, 0.16, 'square', 0.035, gains.music);
+    beat++; nextAt += 0.2;
+  }
 }
 function fx(e) {
   if (e.e === 'hit') { beep(420, 0.12, 'triangle', 0.25, -200); burst(e.x, e.y, e.z, TEAM[e.team], 8); }
@@ -99,48 +137,87 @@ function fx(e) {
 }
 
 /* ---------- controles ---------- */
-const keys = new Set(), pressed = new Set();
+const ACTIONS = [['up', 'Subir'], ['down', 'Descer'], ['left', 'Virar à esquerda'], ['right', 'Virar à direita'], ['boost', 'Turbo'], ['brake', 'Freio'], ['dash', 'Golpe'], ['cam', 'Trocar câmera']];
+const DEFAULTS = [
+  { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', boost: 'Space', brake: 'ShiftLeft', dash: 'KeyE', cam: 'KeyV' },
+  { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', boost: 'Enter', brake: 'ShiftRight', dash: 'Period', cam: 'Slash' }
+];
+function loadBinds() {
+  const b = DEFAULTS.map(d => ({ ...d }));
+  try { const s = JSON.parse(store.get('binds', '')); s.forEach((o, i) => ACTIONS.forEach(([a]) => { if (typeof o?.[a] === 'string') b[i][a] = o[a]; })); } catch { }
+  return b;
+}
+let binds = loadBinds(), capture = null, bindPlayer = 0;
+const saveBinds = () => store.set('binds', JSON.stringify(binds));
+const NAMES = { Space: 'Espaço', ShiftLeft: 'Shift esq.', ShiftRight: 'Shift dir.', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Enter: 'Enter', Period: '.', Comma: ',', Slash: '/', Semicolon: ';', Quote: "'", BracketLeft: '[', BracketRight: ']', Minus: '-', Equal: '=', Tab: 'Tab', CapsLock: 'Caps', Backspace: 'Apagar', Mouse0: 'Clique esq.', Mouse1: 'Botão do meio', Mouse2: 'Clique dir.' };
+const keyName = c => NAMES[c] || c.replace(/^Key|^Digit/, '').replace('Numpad', 'Num ');
+const keys = new Set(), pressed = new Set(), camOn = [true, true];
+let invert = store.get('inv', '0') === '1';
+const playing = () => (mode === 'local' || mode === 'host' || mode === 'client') && $('pause').hidden && $('menu').hidden;
+function setBind(code) {
+  const [p, a] = capture; capture = null;
+  if (code !== 'Escape') {
+    const old = binds[p][a];
+    // tecla já usada: as duas ações trocam de lugar
+    binds.forEach(b => ACTIONS.forEach(([x]) => { if (b[x] === code) b[x] = old; }));
+    binds[p][a] = code; saveBinds();
+  }
+  drawBinds();
+}
+function onKey(code) {
+  pressed.add(code); keys.add(code);
+  binds.forEach((b, i) => { if (b.cam === code) camOn[i] = !camOn[i]; });
+}
 addEventListener('keydown', e => {
-  if (e.target.tagName === 'INPUT') return;
-  if (mode !== 'menu' && /^(Arrow|Space|Enter|Numpad|Period)/.test(e.code)) e.preventDefault();
-  if (!e.repeat) pressed.add(e.code);
-  keys.add(e.code);
-  if (e.code === 'KeyV') ballCam = !ballCam;
-  if (e.code === 'KeyM') { muted = !muted; store.set('mute', muted ? '1' : '0'); }
-  if (e.code === 'Escape' && mode !== 'menu') $('pause').hidden = !$('pause').hidden;
-});
+  if (capture) {
+    e.preventDefault(); e.stopPropagation();
+    if (!/^(Control|Alt|Meta|OS|F\d)/.test(e.code) && e.code !== 'KeyM') setBind(e.code);
+    return;
+  }
+  if (e.target.tagName === 'INPUT' && e.target.type === 'text') return;
+  if (e.code === 'Escape') { escape(); return; }
+  if (e.code === 'KeyM' && !e.repeat) { muted = !muted; store.set('mute', muted ? '1' : '0'); applyVolume(); $('mute').checked = muted; }
+  if (!$('tutorial').hidden && !$('menu').hidden && /^Arrow(Left|Right)$/.test(e.code)) slide(e.code === 'ArrowRight' ? 1 : -1);
+  if (!playing()) return;
+  e.preventDefault();
+  if (!e.repeat) onKey(e.code); else keys.add(e.code);
+}, true);
 addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
-$('c').addEventListener('mousedown', e => { if (e.button === 0) pressed.add('Mouse'); });
-let ballCam = true, invert = store.get('inv', '0') === '1';
-const down = (...c) => c.some(k => keys.has(k)), tap = (...c) => c.some(k => pressed.has(k));
+addEventListener('mousedown', e => {
+  if (capture) { e.preventDefault(); e.stopPropagation(); setBind('Mouse' + e.button); return; }
+  if (e.target === $('c') && playing()) onKey('Mouse' + e.button);
+}, true);
+addEventListener('mouseup', e => keys.delete('Mouse' + e.button));
+addEventListener('contextmenu', e => e.preventDefault());
+const down = (...c) => c.some(k => keys.has(k));
+const padPrev = [false, false];
 function readInput(idx, solo) {
-  const L = idx === 0, K = (a, b) => down(a) || (solo && down(b));
-  const i = L ? {
-    turn: (K('KeyD', 'ArrowRight') ? 1 : 0) - (K('KeyA', 'ArrowLeft') ? 1 : 0),
-    climb: (K('KeyW', 'ArrowUp') ? 1 : 0) - (K('KeyS', 'ArrowDown') ? 1 : 0),
-    boost: down('Space'), brake: down('ShiftLeft') || (solo && down('ShiftRight')), dash: tap('KeyE', 'Mouse')
-  } : {
-    turn: (down('ArrowRight') ? 1 : 0) - (down('ArrowLeft') ? 1 : 0),
-    climb: (down('ArrowUp') ? 1 : 0) - (down('ArrowDown') ? 1 : 0),
-    boost: down('Enter', 'NumpadEnter'), brake: down('ShiftRight'), dash: tap('Period', 'Numpad0')
+  const b = binds[idx], mineKeys = Object.values(b);
+  // jogando sozinho, as teclas de direção do jogador 2 também servem, se estiverem livres
+  const held = a => down(b[a]) || (solo && /up|down|left|right/.test(a) && !mineKeys.includes(binds[1][a]) && down(binds[1][a]));
+  const i = {
+    turn: (held('right') ? 1 : 0) - (held('left') ? 1 : 0),
+    climb: (held('up') ? 1 : 0) - (held('down') ? 1 : 0),
+    boost: down(b.boost), brake: down(b.brake), dash: pressed.has(b.dash)
   };
   let pad;
   try { pad = [...(navigator.getGamepads?.() || [])].filter(Boolean)[idx]; } catch { } // alguns visualizadores proíbem o controle
   if (pad) {
-    const b = n => pad.buttons[n]?.pressed, ax = n => Math.abs(pad.axes[n] || 0) > 0.18 ? pad.axes[n] : 0;
+    const btn = n => pad.buttons[n]?.pressed, ax = n => Math.abs(pad.axes[n] || 0) > 0.18 ? pad.axes[n] : 0;
     i.turn = i.turn || ax(0); i.climb = i.climb || -ax(1);
-    i.boost = i.boost || b(0) || b(7); i.brake = i.brake || b(1) || b(6);
-    const d = b(2) || b(5); if (d && !padPrev[idx]) i.dash = true; padPrev[idx] = d;
+    i.boost = i.boost || btn(0) || btn(7); i.brake = i.brake || btn(1) || btn(6);
+    const d = btn(2) || btn(5); if (d && !padPrev[idx]) i.dash = true; padPrev[idx] = d;
   }
   if (invert) i.climb = -i.climb;
   return i;
 }
-const padPrev = [false, false];
 
 /* ---------- partida ---------- */
+const picked = [null, null]; // vale mesmo se o navegador não guardar dados
 let mode = 'menu', game = null, mine = [], cams = [], netInputs = {}, shown = null;
-function opts() { return { size: +$('size').value, target: +$('target').value, diff: +$('diff').value, touchRule: $('rule').checked }; }
+function opts(k) { return { size: +$(k + 'size').value, target: +$(k + 'target').value, diff: +$(k + 'diff').value, touchRule: $(k + 'rule').checked }; }
+const myColor = i => colorId(picked[i] ?? store.get('color' + i, 0));
 function resize() {
   renderer.setSize(innerWidth, innerHeight);
   cams.forEach(c => { c.aspect = innerWidth / innerHeight / cams.length; c.updateProjectionMatrix(); });
@@ -149,21 +226,22 @@ addEventListener('resize', resize);
 function setup(g, myIds) {
   meshes.forEach(m => scene.remove(m.g));
   game = g; mine = myIds; shown = g;
-  meshes = g.planes.map(p => planeMesh(p.team, myIds.includes(p.id)));
+  meshes = g.planes.map(p => planeMesh(p.team, myIds.includes(p.id), p.color));
   cams = (myIds.length ? myIds : [null]).map(() => new THREE.PerspectiveCamera(68, 1, 0.5, 400));
   cams.forEach((c, i) => { const p = g.planes[myIds[i] ?? 0]; c.position.set(p.x, 14, p.z - sideOf(p.team) * 14); });
   $('p2name').hidden = $('boost2').hidden = myIds.length < 2;
+  keys.clear(); pressed.clear();
   resize();
 }
-function show(id) { for (const s of ['menu', 'lobby']) $(s).hidden = s !== id; $('pause').hidden = true; $('hud').hidden = id !== null; }
+function show(id) { for (const s of ['menu', 'lobby']) $(s).hidden = s !== id; $('pause').hidden = true; $('hud').hidden = id !== null; capture = null; }
 function startLocal(two) {
-  const o = opts();
+  const o = opts('b');
   const g = makeGame(o);
-  g.planes[0].human = 'p1';
+  g.planes[0].human = 'p1'; g.planes[0].color = myColor(0);
   const ids = [0];
   if (two) { // coop: mesmo time se houver vaga; senão, um contra o outro
     const id = $('vs2').value === 'coop' && o.size > 1 ? 1 : o.size;
-    g.planes[id].human = 'p2'; ids.push(id);
+    g.planes[id].human = 'p2'; g.planes[id].color = myColor(1); ids.push(id);
   }
   mode = 'local'; show(null); setup(g, ids);
 }
@@ -178,11 +256,11 @@ function peerOpts() { // ?server=host:porta permite usar um servidor PeerJS pró
   return { host, port: +port, path: '/', secure: false };
 }
 const PREFIX = 'avolei-v1-';
-function netError(text) { leave(); $('err').textContent = text; }
+function netError(text) { leave(); screen('online'); $('err').textContent = text; }
 function leave() {
   const p = peer; peer = null; conns = []; hostConn = null; lobby = []; netInputs = {};
   p?.destroy();
-  mode = 'menu'; show('menu');
+  mode = 'menu'; show('menu'); screen('home');
   setup(makeGame({ size: 2, diff: 1, target: 99 }), []);
 }
 function drawLobby(list, code, host) {
@@ -211,7 +289,7 @@ function hostRoom() {
       if (!d || typeof d !== 'object') return;
       if (d.k === 'hi') {
         if (mode !== 'lobby' || conns.length >= 5) { c.send({ k: 'no', why: mode !== 'lobby' ? 'A partida já começou.' : 'Sala cheia.' }); return; }
-        c.pname = String(d.name).slice(0, 14);
+        c.pname = String(d.name).slice(0, 14); c.color = colorId(d.color);
         const n = [0, 1].map(t => roster().filter(x => x.team === t).length);
         c.team = n[1] <= n[0] ? 1 : 0;
         conns.push(c); syncLobby();
@@ -244,7 +322,7 @@ function joinRoom() {
   peer.on('open', () => {
     const c = peer.connect(PREFIX + code, { serialization: 'json' });
     hostConn = c;
-    c.on('open', () => c.send({ k: 'hi', name: netName }));
+    c.on('open', () => c.send({ k: 'hi', name: netName, color: myColor(0) }));
     c.on('close', () => { if (peer) netError('O anfitrião saiu da sala.'); });
     c.on('data', d => {
       clearTimeout(fail);
@@ -256,12 +334,12 @@ function joinRoom() {
   });
 }
 function startOnline() {
-  const o = opts(), list = roster();
+  const o = opts('o'), list = roster();
   o.size = Math.max(o.size, ...[0, 1].map(t => list.filter(x => x.team === t).length));
   const g = makeGame(o), used = [0, 0];
   const seat = team => g.planes.find(p => p.team === team && p.slot === used[team]++);
-  const me = seat(lobby.hostTeam); me.human = 'host';
-  conns.forEach(c => { const p = seat(c.team); p.human = c.pname; c.pid = p.id; });
+  const me = seat(lobby.hostTeam); me.human = 'host'; me.color = myColor(0);
+  conns.forEach(c => { const p = seat(c.team); p.human = c.pname; p.color = c.color; c.pid = p.id; });
   netInputs = {}; mode = 'host'; show(null); setup(g, [me.id]);
   conns.forEach(c => { c.seen = performance.now(); c.send({ k: 'start', g, you: c.pid }); });
 }
@@ -329,6 +407,12 @@ try {
 
 /* ---------- desenho ---------- */
 const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
+let preview = null;
+function showPreview() {
+  if (preview) scene.remove(preview.g);
+  preview = planeMesh(0, false, myColor(editing));
+  preview.g.position.set(0, 60, 0); preview.g.scale.setScalar(1.6);
+}
 let prevT = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
@@ -362,12 +446,20 @@ function frame(now) {
   const w = innerWidth / cams.length;
   renderer.setScissorTest(true);
   cams.forEach((cam, i) => {
-    if (mode === 'menu' || mode === 'lobby') {
+    const custom = mode === 'menu' && !$('custom').hidden && !$('menu').hidden;
+    if (preview) preview.g.visible = custom;
+    if (custom) {
+      preview.g.rotation.y = now / 1400; preview.prop.rotation.z += dt * 30; preview.flame.visible = false;
+      cam.position.set(0, 64.5, 13);
+      // o avião fica na metade livre da tela, ao lado do painel
+      cam.lookAt(innerWidth > 900 ? -5.5 : 0, innerWidth > 900 ? 60 : 56, 0);
+    } else if (mode === 'menu' || mode === 'lobby') {
       cam.position.set(Math.sin(now / 9000) * 55, 28, Math.cos(now / 9000) * 55);
       cam.lookAt(0, 8, 0);
     } else {
       const p = g.planes[mine[i]], pos = meshes[mine[i]].g.position;
       const look = tmp2;
+      const ballCam = camOn[i];
       if (ballCam) look.copy(bp).sub(pos); else { const f = forward(p); look.set(f.x, f.y, f.z); }
       look.y = ballCam ? look.y : look.y * 0.5;
       if (ballCam) look.z += sideOf(p.team) * 5; // evita a câmera girar quando a bola está bem em cima
@@ -386,8 +478,13 @@ function frame(now) {
   });
   hud(g);
 }
-function steerHint() { return ballCam ? 'Câmera na bola (V)' : 'Câmera no avião (V)'; }
+function steerHint() { return `${camOn[0] ? 'Câmera na bola' : 'Câmera no avião'} (${keyName(binds[0].cam)}) · Esc menu`; }
 function hud(g) {
+  if (engine) {
+    const p = mode !== 'menu' && mode !== 'lobby' && g.state !== 'over' && $('pause').hidden && g.planes[mine[0]];
+    gains.engine.gain.value = p ? audio.engine / 1500 : 0;
+    if (p) engine.frequency.value = 45 + Math.hypot(p.vx, p.vy, p.vz) * 3;
+  }
   if (mode === 'menu' || mode === 'lobby') return;
   $('s0').textContent = g.score[0]; $('s1').textContent = g.score[1];
   $('touch').textContent = g.cfg.touchRule && g.state === 'play' ? `Toques ${g.side ? 'Laranja' : 'Azul'}: ${g.touches}/3` : '';
@@ -400,11 +497,84 @@ function hud(g) {
   mine.forEach((id, i) => $('boost' + (i + 1)).firstElementChild.style.width = g.planes[id].boost + '%');
 }
 
-/* ---------- menu ---------- */
-$('name').value = store.get('name', '');
-$('inv').checked = invert;
-$('inv').onchange = () => { invert = $('inv').checked; store.set('inv', invert ? '1' : '0'); };
-const click = (id, fn) => $(id).onclick = () => { actx ||= new AudioContext(); actx.resume(); $(id).blur(); fn(); };
+/* ---------- menus ---------- */
+const SCREENS = ['home', 'bot', 'online', 'custom', 'tutorial', 'options'];
+let optionsFromPause = false;
+function screen(id) {
+  capture = null; $('err').textContent = '';
+  for (const s of SCREENS) $(s).hidden = s !== id;
+  $('menu').classList.toggle('side', id === 'custom');
+  if (id === 'custom') { drawColors(); showPreview(); }
+  if (id === 'tutorial') { page = 0; slide(0); }
+  if (id === 'options') drawBinds();
+}
+function back() {
+  if (optionsFromPause) { optionsFromPause = false; capture = null; $('menu').hidden = true; $('pause').hidden = false; keys.clear(); return; }
+  screen('home');
+}
+function escape() {
+  if (mode === 'menu') { if (!$('menu').hidden && $('home').hidden) back(); return; }
+  if (mode === 'lobby') return;
+  if (optionsFromPause) { back(); return; }
+  $('pause').hidden = !$('pause').hidden; keys.clear();
+}
+let editing = 0;
+function drawColors() {
+  const box = $('colors'); box.textContent = '';
+  COLORS.forEach(([name, hex], i) => {
+    const btn = document.createElement('button');
+    btn.title = name; btn.setAttribute('aria-label', name);
+    btn.className = 'sw' + (i === myColor(editing) ? ' on' : '');
+    btn.style.background = hex === null ? 'linear-gradient(135deg,#2f8bff 50%,#ff7a1a 50%)' : '#' + hex.toString(16).padStart(6, '0');
+    btn.onclick = () => { store.set('color' + editing, i); picked[editing] = i; drawColors(); showPreview(); };
+    box.append(btn);
+  });
+  $('colorname').textContent = COLORS[myColor(editing)][0];
+  for (const i of [0, 1]) $('cp' + i).classList.toggle('main', editing === i);
+}
+function drawBinds() {
+  const box = $('binds'); box.textContent = '';
+  for (const [a, label] of ACTIONS) {
+    const name = document.createElement('span'); name.textContent = label;
+    const btn = document.createElement('button'), waiting = capture && capture[1] === a;
+    btn.textContent = waiting ? 'Aperte uma tecla…' : keyName(binds[bindPlayer][a]);
+    btn.id = 'bind-' + a; if (waiting) btn.className = 'main';
+    btn.onclick = () => { capture = [bindPlayer, a]; drawBinds(); };
+    box.append(name, btn);
+  }
+  for (const i of [0, 1]) $('kp' + i).classList.toggle('main', bindPlayer === i);
+}
+
+/* ---------- tutorial: desenhos com pouco texto ---------- */
+const T = (x, y, t, size = 18, color = '#fff', anchor = 'middle') => `<text x="${x}" y="${y}" font-size="${size}" fill="${color}" font-weight="700" text-anchor="${anchor}">${t}</text>`;
+const cap = (x, y, code) => { const t = keyName(code), w = Math.max(44, t.length * 11 + 20); return `<rect x="${x - w / 2}" y="${y - 22}" width="${w}" height="44" rx="8" fill="#eef2ff" stroke="#8fa0d8" stroke-width="4"/>` + T(x, y + 6, t, 18, '#14204a'); };
+const jet = (x, y, color, angle = 0, s = 1) => `<g transform="translate(${x} ${y}) rotate(${angle}) scale(${s})"><path d="M38 0 Q30 -9 10 -9 L-34 -6 L-44 -22 L-52 -22 L-50 6 L12 10 Q32 8 38 0Z" fill="${color}"/><path d="M-6 2 L14 2 L-12 26 L-24 26Z" fill="#dbe4ff"/><ellipse cx="6" cy="-9" rx="11" ry="7" fill="#222838"/><rect x="39" y="-17" width="4" height="34" fill="#c9d4f5"/></g>`;
+const ball = (x, y, r = 20) => `<g><circle cx="${x}" cy="${y}" r="${r}" fill="#fff4d0"/><path d="M${x - r} ${y}Q${x} ${y - r * .7} ${x + r} ${y}M${x} ${y - r}Q${x + r * .7} ${y} ${x} ${y + r}" stroke="#2455c9" stroke-width="4" fill="none"/></g>`;
+const arrow = (d, color = '#ffe14a', dash = '') => `<path d="${d}" fill="none" stroke="${color}" stroke-width="6" stroke-linecap="round" stroke-dasharray="${dash}" marker-end="url(#tip)"/>`;
+const court = `<rect y="270" width="300" height="50" fill="#1b3f73"/><rect x="300" y="270" width="300" height="50" fill="#6b3a1c"/><path d="M300 270V150" stroke="#fff" stroke-width="7"/><path d="M286 160h28M286 185h28M286 210h28M286 235h28" stroke="#fff" stroke-width="2"/>`;
+const ring = (x, y) => `<ellipse cx="${x}" cy="${y}" rx="46" ry="13" fill="none" stroke="#ffe14a" stroke-width="7"/>`;
+const SLIDES = [
+  ['Derrube a bola no lado adversário', () => court + jet(110, 190, '#2f8bff', -20) + ball(185, 145) + arrow('M205 125Q330 0 455 245', '#fff', '4 12') + ball(465, 248) + T(465, 305, 'PONTO!', 26, '#ffe14a') + jet(520, 130, '#ff7a1a', 180)],
+  ['Pilote o avião', b => jet(300, 160, '#2f8bff', 0, 1.7) + arrow('M300 100V55') + arrow('M300 215V262') + arrow('M205 160H150') + arrow('M395 160H450') + cap(300, 28, b.up) + cap(300, 292, b.down) + cap(95, 160, b.left) + cap(505, 160, b.right)],
+  ['Turbo acelera · Freio fecha a curva', b => jet(190, 80, '#2f8bff', 0, 1.3) + `<path d="M118 80L40 62L75 80L30 92Z" fill="#ffd23a"/>` + arrow('M260 80H370') + cap(470, 80, b.boost) + jet(140, 235, '#2f8bff', 0, 1.1) + arrow('M200 235C330 240 330 150 215 160') + cap(470, 215, b.brake) + T(470, 265, 'FREIO', 16) + T(470, 130, 'TURBO', 16)],
+  ['Golpe: no alto, vira cortada', b => court + jet(195, 80, '#2f8bff', 22, 1.2) + ball(268, 108, 24) + `<path d="M250 62l10 18 6-22 4 24 18-14-10 22" stroke="#ffe14a" stroke-width="5" fill="none"/>` + arrow('M292 122L435 252') + cap(90, 195, b.dash) + T(90, 245, 'GOLPE', 16)],
+  ['O anel mostra onde a bola vai cair', () => court + ball(205, 50) + arrow('M205 85V225', '#fff', '4 12') + ring(205, 280) + jet(85, 225, '#2f8bff', -28) + arrow('M125 208L170 185') + T(85, 305, 'fique atrás', 18, '#ffe14a')],
+  ['Até 3 toques por lado', b => court + jet(70, 215, '#2f8bff', -25, .8) + ball(120, 170, 15) + jet(170, 140, '#2f8bff', -35, .8) + ball(215, 90, 15) + arrow('M235 80Q330 30 420 150', '#fff', '4 12') + ball(432, 165, 15) + T(75, 165, '1', 34, '#ffe14a') + T(165, 90, '2', 34, '#ffe14a') + T(255, 55, '3', 34, '#ffe14a') + cap(480, 60, b.cam) + T(480, 110, 'CÂMERA', 16)]
+];
+let page = 0;
+function slide(step_) {
+  page = (page + step_ + SLIDES.length) % SLIDES.length;
+  const [title, art] = SLIDES[page];
+  $('slidetitle').textContent = title;
+  $('art').innerHTML = `<svg viewBox="0 0 600 320" role="img" aria-label="${title}"><defs><marker id="tip" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="3.4" markerHeight="3.4" orient="auto"><path d="M0 0L10 5L0 10Z" fill="context-stroke"/></marker></defs>${art(binds[0])}</svg>`;
+  $('dots').textContent = SLIDES.map((_, i) => (i === page ? '●' : '○')).join(' ');
+}
+
+const click = (id, fn) => $(id).onclick = () => { $(id).blur(); fn(); };
+addEventListener('pointerdown', initAudio, true);
+addEventListener('click', e => { if (e.target.tagName === 'BUTTON') beep(660, 0.07, 'triangle', 0.12); });
+for (const id of ['bot', 'online', 'custom', 'tutorial', 'options']) click('go-' + id, () => screen(id));
+document.querySelectorAll('.back').forEach(b => b.onclick = back);
 click('solo', () => startLocal(false));
 click('duo', () => startLocal(true));
 click('host', () => { if (!peer) hostRoom(); });
@@ -412,10 +582,26 @@ click('join', () => { if (!peer) joinRoom(); });
 click('start', startOnline);
 click('swap', () => { if (hostConn) hostConn.send({ k: 'team' }); else { lobby.hostTeam = lobby.hostTeam ? 0 : 1; syncLobby(); } });
 click('quit', leave);
-click('back', leave);
+click('leave', () => { leave(); screen('online'); });
 click('resume', () => $('pause').hidden = true);
+click('popt', () => { optionsFromPause = true; $('pause').hidden = true; $('menu').hidden = false; screen('options'); });
+click('prev', () => slide(-1));
+click('next', () => slide(1));
+for (const i of [0, 1]) { click('cp' + i, () => { editing = i; drawColors(); showPreview(); }); click('kp' + i, () => { bindPlayer = i; capture = null; drawBinds(); }); }
+click('reset', () => { binds = DEFAULTS.map(d => ({ ...d })); saveBinds(); drawBinds(); });
+for (const k of ['master', 'sfx', 'music', 'engine']) {
+  $('v' + k).value = audio[k];
+  $('v' + k).oninput = () => { audio[k] = +$('v' + k).value; store.set('v' + k, audio[k]); applyVolume(); };
+}
+$('vsfx').onchange = () => beep(440, 0.2, 'triangle', 0.25);
+$('mute').checked = muted;
+$('mute').onchange = () => { muted = $('mute').checked; store.set('mute', muted ? '1' : '0'); applyVolume(); };
+$('inv').checked = invert;
+$('inv').onchange = () => { invert = $('inv').checked; store.set('inv', invert ? '1' : '0'); };
+$('name').value = store.get('name', '');
+
 // na página publicada a conexão direta entre jogadores é bloqueada: esconde o online
-if (window.claude) { $('online').hidden = true; $('noonline').hidden = false; }
+if (window.claude) { $('netbox').hidden = true; $('noonline').hidden = false; }
 leave();
 window.__avolei = { get game() { return game; }, get mode() { return mode; } };
 requestAnimationFrame(frame);
