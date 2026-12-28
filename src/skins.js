@@ -349,23 +349,18 @@ export function planeMesh(team, mine, skin) {
   // escapamentos
   if (s.decal !== 1 && s.decal !== 2) for (const side of [1, -1]) for (let i = 0; i < 3; i++) { const e = add(g, new THREE.CylinderGeometry(0.05, 0.065, 0.24, 16), steel, side * 0.6, -0.16, 1.26 - i * 0.2, -1.15, 0, side * 0.3); orb(e, dark, 0, -0.12, 0, 0.042, 0.015, 0.042); }
   // cabine aberta: borda, para-brisa e piloto
-  add(g, hull(-0.3, 0.92, 0.006, -0.78, 0.78), dark);
+  // cúpula redonda e pequena, do tamanho do aquário, com a cabeça dentro
+  add(g, hull(-0.18, 0.66, 0.006, -0.7, 0.7), dark);
+  const aqua = s.cockpit === 1;
   const rim = Array.from({ length: 40 }, (_, i) => {
-    const a = i / 40 * Math.PI * 2, x = Math.sin(a) * 0.44, z = 0.27 + Math.cos(a) * 0.62, [rx, ry, cy] = bodyAt(z);
-    return new THREE.Vector3(x, cy + ry * Math.sqrt(Math.max(0, 1 - (x / rx) ** 2)) + 0.02, z);
+    const a = i / 40 * Math.PI * 2, x = Math.sin(a) * 0.43, z = 0.24 + Math.cos(a) * 0.44, [rx, ry, cy] = bodyAt(z);
+    return new THREE.Vector3(x, cy + ry * Math.sqrt(Math.max(0, 1 - (x / rx) ** 2)) + 0.015, z);
   });
   add(g, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rim, true), 80, 0.032, 12, true), metal(0x50565f, { roughness: 0.4 }));
-  const cockpit = new THREE.Group(); cockpit.position.set(0, 0.36, 0.24); cockpit.scale.setScalar(0.85); g.add(cockpit);
+  const cockpit = new THREE.Group(); cockpit.position.set(0, aqua ? 0.36 : 0.47, 0.24); cockpit.scale.setScalar(aqua ? 0.85 : 0.64); g.add(cockpit);
   COCKPITS[s.cockpit][2](cockpit);
   mute(cockpit);
-  if (s.cockpit !== 1) { // o aquário já é a própria cúpula
-    const curve = new THREE.CatmullRomCurve3(rim, true), dome = (u, v) => {
-      const p = curve.getPointAt(u % 1), k = Math.cos(v * Math.PI / 2) ** 0.75 * (1 + 0.22 * Math.sin(v * Math.PI));
-      return [p.x * k, p.y + (1.64 - p.y) * Math.sin(v * Math.PI / 2), 0.27 + (p.z - 0.27) * k];
-    };
-    add(g, surface(64, 20, dome, true), glassMat(0xcfe6f2, 0.13, { envMapIntensity: 1.6 }));
-    tube(g, Array.from({ length: 13 }, (_, i) => i <= 6 ? dome(0, i / 6 * 0.999) : dome(0.5, (12 - i) / 6)), 0.016, metal(0x50565f, { roughness: 0.4 }));
-  }
+  if (!aqua) add(g, new THREE.SphereGeometry(0.52, 48, 32), glassMat(0xcfe6f2, 0.15, { envMapIntensity: 1.8 }), 0, 0.88, 0.24);
   // hélice com cubo arredondado
   const propeller = new THREE.Group(); propeller.position.z = 2.02; g.add(propeller);
   add(propeller, new THREE.LatheGeometry(Array.from({ length: 14 }, (_, i) => { const t = i / 13; return new THREE.Vector2(0.24 * Math.sqrt(Math.max(0, 1 - t * t)), t * 0.46); }), 40), ring, 0, 0, -0.05, Math.PI / 2);
