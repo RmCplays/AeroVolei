@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { Peer } from 'peerjs';
 import { A, makeGame, step, predict, sideOf, forward } from './sim.js';
 import { TEAM, COLORS, DECALS, COCKPITS, DEFAULT_SKIN, cleanSkin, decalCanvas, planeMesh, disposeObject, hexCss } from './skins.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { buildBall, buildNet } from './court.js';
 import { MAPS, MAP_IDS, pickMap, setMap, updateMap } from './maps.js';
 
 const $ = id => document.getElementById(id);
@@ -11,8 +13,11 @@ const store = { get(k, d) { try { return localStorage.getItem('avolei.' + k) ?? 
 const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 const scene = new THREE.Scene();
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.55;
 scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x1a2040, 1.6));
 const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(20, 50, 10); scene.add(sun);
+const fill = new THREE.DirectionalLight(0xffffff, 0.7); fill.position.set(-15, 20, -40); scene.add(fill); // para o time do outro lado não ficar escuro
 
 const mat = (color, o = {}) => new THREE.MeshLambertMaterial({ color, ...o });
 const glow = (color, o = {}) => new THREE.MeshBasicMaterial({ color, ...o });
@@ -37,16 +42,9 @@ function lines(pts, color, opacity = 1) {
     for (let k = 1; k <= 6; k++) f.push([-HW, 0.03, z * k / 6], [HW, 0.03, z * k / 6]);
     lines(f, c, 0.45);
   }
-  const n = [];
-  for (let x = -HW; x <= HW; x += 2) n.push([x, 0, 0], [x, NET, 0]);
-  for (let y = 0; y <= NET; y += 1.5) n.push([-HW, y, 0], [HW, y, 0]);
-  lines(n, 0xffffff, 0.55);
-  add(new THREE.BoxGeometry(HW * 2, 0.5, 0.5), glow(0xffffff), 0, NET, 0);
-  for (const x of [-HW, HW]) add(new THREE.CylinderGeometry(0.5, 0.5, NET + 1, 10), glow(0xffd84a), x, (NET + 1) / 2, 0);
+  buildNet(scene, HW, NET);
 }
-const ballMesh = new THREE.Group(); scene.add(ballMesh);
-add(new THREE.IcosahedronGeometry(A.BR, 2), mat(0xfff4d0, { emissive: 0x443a20, flatShading: true }), 0, 0, 0, ballMesh);
-for (const r of [[0, 0, 0], [Math.PI / 2, 0, 0], [0, Math.PI / 2, 0]]) add(new THREE.TorusGeometry(A.BR * 1.01, 0.12, 6, 40), glow(0x2455c9), 0, 0, 0, ballMesh).rotation.set(...r);
+const ballMesh = buildBall(A.BR); scene.add(ballMesh);
 const flat = (geo, color, opacity) => { const m = add(geo, glow(color, { transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false })); m.rotation.x = -Math.PI / 2; return m; };
 const shadow = flat(new THREE.CircleGeometry(A.BR, 28), 0x000000, 0.5);
 const landing = flat(new THREE.RingGeometry(2.3, 3.1, 36), 0xffe14a, 0.95);
