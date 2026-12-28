@@ -391,9 +391,19 @@ function showPreview() {
   preview.g.position.set(0, 60, 0); preview.g.scale.setScalar(1.6); scene.add(preview.g);
 }
 let prevT = performance.now();
+/* PC fraco: se o jogo ficar abaixo de ~45 quadros por segundo, reduz a resolução aos poucos */
+let slowSum = 0, slowN = 0, quality = Math.min(devicePixelRatio, 1.5);
+function watchQuality(ms) {
+  if (document.hidden || ms > 250) return; // aba em segundo plano não conta
+  slowSum += ms; slowN++;
+  if (slowSum < 3000) return;
+  if (slowSum / slowN > 22 && quality > 0.7) { quality = Math.max(0.7, quality * 0.8); renderer.setPixelRatio(quality); renderer.setSize(innerWidth, innerHeight); }
+  slowSum = slowN = 0;
+}
 function frame(now) {
   requestAnimationFrame(frame);
   tick();
+  watchQuality(now - prevT);
   const dt = Math.min(0.05, (now - prevT) / 1000); prevT = now;
   const g = game;
   if (!g) return;
@@ -408,6 +418,7 @@ function frame(now) {
     if (m.g.position.distanceTo(tmp) > 10) m.g.position.copy(tmp);
     m.g.rotation.set(-p.pitch, p.yaw, p.roll);
     m.prop.rotation.z += dt * 40;
+    m.anim(now / 1000);
     m.flame.visible = !!p.boosting; m.flame.scale.y = 0.8 + Math.random() * 0.5;
   });
   const bp = ballMesh.position;
@@ -428,7 +439,7 @@ function frame(now) {
     if (preview) preview.g.visible = custom;
     if (custom) {
       preview.g.rotation.y = tab === 'cockpit' ? Math.sin(now / 1300) * 0.9 : tab === 'turbo' || tab === 'ring' ? Math.PI * 0.68 + Math.sin(now / 1500) * 0.35 : now / 1800;
-      preview.prop.rotation.z += dt * 30;
+      preview.prop.rotation.z += dt * 30; preview.anim(now / 1000);
       preview.flame.visible = tab === 'turbo'; preview.flame.scale.y = 0.8 + Math.random() * 0.4;
       const zoom = tab === 'cockpit' ? 0.75 : 1;
       cam.position.set(0, 60 + (tab === 'decal' ? 9 : 4.8) * zoom, (tab === 'decal' ? 8 : 12.5) * zoom);

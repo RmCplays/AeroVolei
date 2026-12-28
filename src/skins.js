@@ -57,22 +57,22 @@ function applyLivery(meshes, i) {
 }
 
 /* ================= materiais ================= */
-const paintMat = (color, o = {}) => new THREE.MeshPhysicalMaterial({ color, roughness: 0.5, metalness: 0.02, clearcoat: 0.35, clearcoatRoughness: 0.25, ...o });
+const paintMat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.38, metalness: 0.05, ...o });
 const soft = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.55, ...o });
 const metal = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.25, metalness: 0.9, ...o });
-const glassMat = (color, opacity, o = {}) => new THREE.MeshPhysicalMaterial({ color, transparent: true, opacity, roughness: 0.03, metalness: 0, clearcoat: 1, depthWrite: false, envMapIntensity: 2.2, ...o });
+const glassMat = (color, opacity, o = {}) => new THREE.MeshStandardMaterial({ color, transparent: true, opacity, roughness: 0.05, metalness: 0, depthWrite: false, envMapIntensity: 2.2, ...o });
 
 /* ================= cabines: um piloto esculpido em cada ================= */
-const sphere = new THREE.SphereGeometry(1, 28, 20); sphere.userData.shared = true;
+const sphere = new THREE.SphereGeometry(1, 14, 10); sphere.userData.shared = true;
 function orb(g, m, x, y, z, rx, ry = rx, rz = rx) { const o = add(g, sphere, m, x, y, z); o.scale.set(rx, ry, rz); return o; }
 function tube(g, pts, r, m) {
   const curve = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p)));
-  add(g, new THREE.TubeGeometry(curve, 24, r, 10), m);
+  add(g, new THREE.TubeGeometry(curve, 12, r, 5), m);
   for (const p of [pts[0], pts[pts.length - 1]]) orb(g, m, ...p, r);
 }
 /** olho com esclera, íris, pupila e brilho, voltado um pouco para fora */
 function eye(g, x, y, z, r, iris = 0x3a2414, turn = 0.22) {
-  const e = new THREE.Group(); e.position.set(x, y, z); e.rotation.y = Math.sign(x) * turn; g.add(e);
+  const e = new THREE.Group(); e.position.set(x, y, z); e.rotation.y = Math.sign(x) * turn; g.add(e); e.userData.blink = true;
   orb(e, paintMat(0xffffff, { roughness: 0.15 }), 0, 0, 0, r, r * 1.08, r * 0.7);
   orb(e, paintMat(iris), 0, -r * 0.04, r * 0.52, r * 0.62, r * 0.66, r * 0.25);
   orb(e, paintMat(0x07070a), 0, -r * 0.04, r * 0.71, r * 0.36, r * 0.4, r * 0.1);
@@ -110,20 +110,21 @@ export const COCKPITS = [
     add(g, new THREE.CircleGeometry(0.556, 40), glassMat(0x9fe2ff, 0.3, { side: THREE.DoubleSide }), 0, 0.695, 0, -Math.PI / 2);
     for (let i = 0; i < 26; i++) { const a = i * 2.4, d = 0.06 + (i % 7) * 0.045; orb(g, soft([0xe8c58c, 0xd08a5a, 0xf0e0b8][i % 3]), Math.sin(a) * d, 0.17 + (i % 3) * 0.012, Math.cos(a) * d, 0.045, 0.032, 0.045); }
     for (const [x, h] of [[-0.28, 0.42], [-0.2, 0.3], [0.3, 0.36]]) tube(g, [[x, 0.18, -0.12], [x + 0.06, 0.18 + h * 0.35, -0.14], [x - 0.04, 0.18 + h * 0.7, -0.1], [x + 0.03, 0.18 + h, -0.12]], 0.024, soft(0x35a853));
-    const fish = new THREE.Group(); fish.position.set(0.02, 0.5, 0.06); fish.rotation.y = 0.55; g.add(fish);
+    const fish = new THREE.Group(); fish.position.set(0.02, 0.5, 0.06); fish.rotation.y = 0.55; g.add(fish); fish.userData.swim = true;
     sculpted(fish, 'fish', () => sculpt([E([0, 0, 0.03], [0.14, 0.17, 0.23], 0xff7a12), C([0, 0, -0.14], [0, 0, -0.23], 0.06, 0.035, 0xff7a12), C([0, 0.01, -0.24], [0, 0.13, -0.38], 0.03, 0.05, 0xffa22e, 0.05), C([0, -0.01, -0.24], [0, -0.13, -0.38], 0.03, 0.05, 0xffa22e, 0.05), C([0, 0.14, 0.03], [0, 0.23, -0.08], 0.045, 0.022, 0xffa22e, 0.04), E([-0.15, -0.05, 0.04], [0.03, 0.05, 0.09], 0xffa22e, 0.04), E([0.15, -0.05, 0.04], [0.03, 0.05, 0.09], 0xffa22e, 0.04)], { paint: [E([0, 0, -0.02], [0.3, 0.3, 0.035], 0xfff4e0), E([0, 0, -0.19], [0.3, 0.3, 0.028], 0xfff4e0)], cell: 0.018 }));
     eye(fish, -0.095, 0.05, 0.17, 0.058, 0x123c66, 0.7); eye(fish, 0.095, 0.05, 0.17, 0.058, 0x123c66, 0.7);
     tube(fish, [[-0.04, -0.055, 0.25], [0, -0.07, 0.262], [0.04, -0.055, 0.25]], 0.012, soft(0xa8361c));
-    for (const [x, y, r] of [[0.24, 0.66, 0.03], [0.3, 0.77, 0.042], [0.2, 0.9, 0.022]]) orb(g, glassMat(0xffffff, 0.5), x, y, 0.1, r);
+    const bubble = glassMat(0xffffff, 0.75);
+    [[0.22, 0.12, 0.03], [0.27, 0.05, 0.022], [-0.25, 0.14, 0.026], [0.18, 0.2, 0.018], [-0.2, 0.08, 0.02]].forEach(([x, z, r], i) => { orb(g, bubble, x, 0.25 + i * 0.09, z, r).userData.bubble = i / 5; });
   }],
   ['👽', 'Alienígena', g => {
     const skin = 0x7fdc62;
     sculpted(g, 'alien', () => sculpt([...torso(0x4a3fa8, 0xbfc6d6), E([0, HY + 0.11, -0.02], [0.4, 0.37, 0.37], skin), E([0, HY - 0.1, 0.06], [0.23, 0.2, 0.24], skin, 0.18), C([-0.17, HY + 0.4, 0], [-0.29, HY + 0.62, 0], 0.04, 0.022, skin, 0.05), C([0.17, HY + 0.4, 0], [0.29, HY + 0.62, 0], 0.04, 0.022, skin, 0.05)], { paint: [E([0, HY + 0.43, 0.1], [0.07, 0.06, 0.1], 0x55b840), E([0.16, HY + 0.36, 0.2], 0.04, 0x55b840)] }));
     for (const s of [-1, 1]) {
-      const e = new THREE.Group(); e.position.set(s * 0.165, HY + 0.05, 0.31); e.rotation.set(0, s * 0.42, s * 0.5); g.add(e);
+      const e = new THREE.Group(); e.position.set(s * 0.165, HY + 0.05, 0.31); e.rotation.set(0, s * 0.42, s * 0.5); g.add(e); e.userData.blink = true;
       orb(e, paintMat(0x0b0b1c, { roughness: 0.05 }), 0, 0, 0, 0.105, 0.16, 0.06);
       orb(e, glow(0xffffff), s * -0.025, 0.065, 0.06, 0.028); orb(e, glow(0x9fd8ff), 0.025, -0.06, 0.058, 0.012);
-      orb(g, soft(0xc8ff5a, { emissive: 0x8fdc20, emissiveIntensity: 1.2 }), s * 0.295, HY + 0.65, 0, 0.065);
+      orb(g, soft(0xc8ff5a, { emissive: 0x8fdc20, emissiveIntensity: 1.2 }), s * 0.295, HY + 0.65, 0, 0.065).userData.pulse = 1.2;
     }
     tube(g, [[-0.06, HY - 0.18, 0.285], [0, HY - 0.21, 0.3], [0.06, HY - 0.18, 0.285]], 0.013, soft(0x2c6b22));
   }],
@@ -143,7 +144,8 @@ export const COCKPITS = [
     orb(g, paintMat(0x1a1210), 0, HY - 0.04, 0.4, 0.085, 0.062, 0.055);
     const line = soft(0x4a2a18);
     for (const s of [-1, 1]) tube(g, [[0, HY - 0.09, 0.415], [s * 0.04, HY - 0.16, 0.39], [s * 0.11, HY - 0.14, 0.35]], 0.012, line);
-    sculpted(g, 'tongue', () => sculpt([C([0, HY - 0.17, 0.34], [0, HY - 0.27, 0.38], 0.05, 0.055, 0xff6f85)], { cell: 0.015 }));
+    const tongue = sculpted(g, 'tongue', () => sculpt([C([0, HY - 0.17, 0.34], [0, HY - 0.27, 0.38], 0.05, 0.055, 0xff6f85)], { cell: 0.015 }));
+    tongue.userData.pant = true;
     goggles(g, HY + 0.28, 0.2);
   }],
   ['🐸', 'Sapo', g => {
@@ -165,14 +167,14 @@ export const COCKPITS = [
     add(g, new RoundedBoxGeometry(0.72, 0.56, 0.56, 5, 0.17), shell, 0, HY + 0.03, 0);
     add(g, new RoundedBoxGeometry(0.58, 0.3, 0.08, 4, 0.04), dark, 0, HY + 0.07, 0.275);
     for (const s of [-1, 1]) {
-      orb(g, led, s * 0.13, HY + 0.09, 0.318, 0.062, 0.072, 0.018);
+      orb(g, led, s * 0.13, HY + 0.09, 0.318, 0.062, 0.072, 0.018).userData.blink = true;
       add(g, new THREE.CylinderGeometry(0.13, 0.13, 0.1, 32), accent, s * 0.39, HY + 0.03, 0, 0, 0, Math.PI / 2);
       add(g, new THREE.TorusGeometry(0.075, 0.022, 10, 28), metal(0xeef2f8), s * 0.445, HY + 0.03, 0, 0, Math.PI / 2);
     }
     tube(g, [[-0.07, HY - 0.015, 0.322], [0, HY - 0.035, 0.324], [0.07, HY - 0.015, 0.322]], 0.012, led);
     for (let i = -2; i <= 2; i++) add(g, new RoundedBoxGeometry(0.04, 0.09, 0.04, 2, 0.015), metal(0x8792a6), i * 0.065, HY - 0.17, 0.275);
     tube(g, [[0, HY + 0.3, 0], [0.01, HY + 0.42, -0.02], [0, HY + 0.52, -0.01]], 0.02, metal(0xaab4c6));
-    orb(g, soft(0xff4030, { emissive: 0xff2010, emissiveIntensity: 0.9 }), 0, HY + 0.56, -0.01, 0.065);
+    orb(g, soft(0xff4030, { emissive: 0xff2010, emissiveIntensity: 0.9 }), 0, HY + 0.56, -0.01, 0.065).userData.pulse = 0.9;
   }],
   ['🧑‍🚀', 'Astronauta', g => {
     sculpted(g, 'astro', () => sculpt([...torso(0xe9edf4, 0xaeb8c8), E([0, HY + 0.05, -0.02], [0.4, 0.4, 0.39], 0xf4f6fa, 0.03)], { paint: [E([0, HY + 0.46, -0.02], [0.07, 0.1, 0.5], 0xe0432f)] }));
@@ -250,7 +252,7 @@ export const COCKPITS = [
       // curva o recorte para acompanhar a abóbora
       const geo = new TessellateModifier(0.035, 6).modify(new THREE.ShapeGeometry(f)), p = geo.attributes.position;
       for (let i = 0; i < p.count; i++) { const x = p.getX(i); p.setZ(i, Math.sqrt(Math.max(0, 0.405 * 0.405 - x * x)) + 0.004 - p.getY(i) ** 2 * 0.55); }
-      add(g, geo, fire, 0, HY + 0.02, 0);
+      add(g, geo, fire, 0, HY + 0.02, 0).userData.candle = true;
     }
     tube(g, [[0.03, HY + 0.38, 0], [0.2, HY + 0.44, 0.05], [0.23, HY + 0.34, 0.12], [0.15, HY + 0.36, 0.14]], 0.018, soft(0x4d7a26));
   }]
@@ -265,6 +267,27 @@ function mute(group) {
     if (o.material.vertexColors) { if (a && !muted.has(a)) { muted.add(a); for (let i = 0; i < a.count; i++) { calm(tmp.fromBufferAttribute(a, i)); a.setXYZ(i, tmp.r, tmp.g, tmp.b); } } }
     else if (!muted.has(o.material)) { muted.add(o.material); calm(o.material.color); }
   });
+}
+
+/* pequenas animações do piloto: balanço leve, piscadas, bolhas */
+function animator(cockpit, aqua) {
+  const found = { blink: [], bubble: [], pulse: [], swim: [], pant: [], candle: [] };
+  cockpit.traverse(o => { for (const k in found) if (o.userData[k] !== undefined) found[k].push([o, o.scale.clone(), o.position.clone(), o.rotation.y]); });
+  const phase = Math.random() * 20, period = 3 + Math.random() * 2.5, home = cockpit.position.clone(), pivot = new THREE.Vector3(0, HY * cockpit.scale.y, 0), turned = new THREE.Vector3();
+  return time => {
+    const t = time + phase;
+    if (!aqua) { // gira em torno do centro da cabeça, para ela não sair da cúpula
+      cockpit.rotation.set(Math.sin(t * 2.3) * 0.03, Math.sin(t * 0.8) * 0.13, Math.sin(t * 1.7) * 0.05);
+      cockpit.position.copy(home).add(pivot).sub(turned.copy(pivot).applyEuler(cockpit.rotation)); cockpit.position.y += Math.sin(t * 3.1) * 0.008;
+    }
+    const c = t % period, shut = c < 0.16 ? Math.max(0.08, Math.abs(c - 0.08) / 0.08) : 1;
+    for (const [o, sc] of found.blink) o.scale.y = sc.y * shut;
+    for (const [o, , pos] of found.bubble) { const k = (t * 0.35 + o.userData.bubble) % 1; o.position.set(pos.x + Math.sin(t * 4 + o.userData.bubble * 9) * 0.015, 0.22 + k * 0.45, pos.z); }
+    for (const [o, , pos, ry] of found.swim) { o.position.set(pos.x + Math.sin(t * 0.9) * 0.07, pos.y + Math.sin(t * 1.9) * 0.025, pos.z); o.rotation.y = ry + Math.sin(t * 0.9 + 1.4) * 0.45 + Math.sin(t * 7) * 0.07; }
+    for (const [o] of found.pulse) o.material.emissiveIntensity = o.userData.pulse * (0.65 + 0.35 * Math.sin(t * 3));
+    for (const [o, sc, pos] of found.pant) { const k = Math.max(0, Math.sin(t * 0.7)) * Math.sin(t * 9); o.position.y = pos.y + k * 0.012; }
+    for (const [o, sc] of found.candle) o.material.color.setRGB(1, 0.72 + 0.08 * Math.sin(t * 11) + 0.05 * Math.sin(t * 27), 0.12);
+  };
 }
 
 /* ================= avião ================= */
@@ -303,7 +326,7 @@ function surface(nu, nv, f, flip = false) {
   for (let i = 0; i <= nu; i++) { const a = i * w, b = a + nv; if (Math.hypot(pos[a * 3] - pos[b * 3], pos[a * 3 + 1] - pos[b * 3 + 1], pos[a * 3 + 2] - pos[b * 3 + 2]) < 1e-4) { const x = n.getX(a) + n.getX(b), y = n.getY(a) + n.getY(b), z = n.getZ(a) + n.getZ(b), l = Math.hypot(x, y, z) || 1; n.setXYZ(a, x / l, y / l, z / l); n.setXYZ(b, x / l, y / l, z / l); } }
   return g;
 }
-const hull = (z0, z1, grow = 0, a0 = 0, a1 = Math.PI * 2) => surface(Math.ceil((z1 - z0) * 18) + 2, 56, (u, v) => {
+const hull = (z0, z1, grow = 0, a0 = 0, a1 = Math.PI * 2) => surface(Math.ceil((z1 - z0) * 8) + 2, 28, (u, v) => {
   const z = z0 + (z1 - z0) * u, [rx, ry, cy] = bodyAt(z), a = a0 + (a1 - a0) * v;
   return [Math.sin(a) * (rx + grow), cy + Math.cos(a) * (ry + grow), z];
 }, true);
@@ -317,7 +340,7 @@ function wingShape({ root, span, chord, taper, sweep, y, dihedral, thick }) {
 }
 const foil = u => 5 * (0.2969 * Math.sqrt(u) - 0.126 * u - 0.3516 * u * u + 0.2843 * u ** 3 - 0.1036 * u ** 4);
 function wingGeo(shape, s0, s1, side) {
-  return surface(30, 40, (i, j) => {
+  return surface(Math.max(2, Math.ceil((s1 - s0) * 16)), 18, (i, j) => {
     const s = s0 + (s1 - s0) * i, w = shape(s), top = j <= 0.5, q = top ? j * 2 : (1 - j) * 2, u = (1 - Math.cos(q * Math.PI)) / 2;
     return [side * w.x, w.y + (top ? 1 : -1) * foil(u) * w.t, w.lead - w.c * u];
   }, side < 0);
@@ -331,11 +354,11 @@ export function planeMesh(team, mine, skin) {
   add(g, hull(-2.15, 1.93), body);
   add(g, hull(1.42, 1.93, 0.012), cream);
   add(g, hull(1.34, 1.42, 0.022), ring);
-  add(g, new THREE.TorusGeometry(0.385, 0.045, 14, 48), steel, 0, 0, 1.93);
+  add(g, new THREE.TorusGeometry(0.385, 0.045, 8, 28), steel, 0, 0, 1.93);
   add(g, new THREE.CircleGeometry(0.39, 40), dark, 0, 0, 1.915);
   add(g, hull(-1.12, -0.8, 0.028), ring);
-  for (const z of [-1.12, -0.8]) { const [rx, ry, cy] = bodyAt(z); add(g, new THREE.TorusGeometry(1, 0.045, 10, 56), ring, 0, cy, z).scale.set(rx + 0.025, ry + 0.025, 0.6); }
-  for (const a of [1.72, -1.72]) add(g, surface(40, 4, (u, v) => { const z = -0.76 + 2.08 * u, [rx, ry, cy] = bodyAt(z), an = a + (v - 0.5) * 0.17 * Math.sin(Math.PI * Math.min(1, u * 1.15 + 0.05)); return [Math.sin(an) * (rx + 0.008), cy + Math.cos(an) * (ry + 0.008), z]; }, true), cream);
+  for (const z of [-1.12, -0.8]) { const [rx, ry, cy] = bodyAt(z); add(g, new THREE.TorusGeometry(1, 0.045, 6, 32), ring, 0, cy, z).scale.set(rx + 0.025, ry + 0.025, 0.6); }
+  for (const a of [1.72, -1.72]) add(g, surface(20, 2, (u, v) => { const z = -0.76 + 2.08 * u, [rx, ry, cy] = bodyAt(z), an = a + (v - 0.5) * 0.17 * Math.sin(Math.PI * Math.min(1, u * 1.15 + 0.05)); return [Math.sin(an) * (rx + 0.008), cy + Math.cos(an) * (ry + 0.008), z]; }, true), cream);
   // asas, estabilizadores e leme
   const main = wingShape({ root: 0.3, span: 2.3, chord: 1.45, taper: 0.55, sweep: { z: 0.95, back: 0.45 }, y: -0.14, dihedral: 0.3, thick: 0.075 });
   const tail = wingShape({ root: 0.15, span: 0.98, chord: 0.72, taper: 0.55, sweep: { z: -1.4, back: 0.32 }, y: 0.14, dihedral: 0.06, thick: 0.065 });
@@ -356,18 +379,18 @@ export function planeMesh(team, mine, skin) {
     const a = i / 40 * Math.PI * 2, x = Math.sin(a) * 0.43, z = 0.24 + Math.cos(a) * 0.44, [rx, ry, cy] = bodyAt(z);
     return new THREE.Vector3(x, cy + ry * Math.sqrt(Math.max(0, 1 - (x / rx) ** 2)) + 0.015, z);
   });
-  add(g, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rim, true), 80, 0.032, 12, true), metal(0x50565f, { roughness: 0.4 }));
+  add(g, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rim, true), 40, 0.032, 6, true), metal(0x50565f, { roughness: 0.4 }));
   const cockpit = new THREE.Group(); cockpit.position.set(0, aqua ? 0.36 : 0.47, 0.24); cockpit.scale.setScalar(aqua ? 0.85 : 0.64); g.add(cockpit);
   COCKPITS[s.cockpit][2](cockpit);
   mute(cockpit);
-  if (!aqua) add(g, new THREE.SphereGeometry(0.52, 48, 32), glassMat(0xcfe6f2, 0.15, { envMapIntensity: 1.8 }), 0, 0.88, 0.24);
+  if (!aqua) add(g, new THREE.SphereGeometry(0.52, 24, 16), glassMat(0xcfe6f2, 0.15, { envMapIntensity: 1.8 }), 0, 0.88, 0.24);
   // hélice com cubo arredondado
   const propeller = new THREE.Group(); propeller.position.z = 2.02; g.add(propeller);
-  add(propeller, new THREE.LatheGeometry(Array.from({ length: 14 }, (_, i) => { const t = i / 13; return new THREE.Vector2(0.24 * Math.sqrt(Math.max(0, 1 - t * t)), t * 0.46); }), 40), ring, 0, 0, -0.05, Math.PI / 2);
-  const blade = surface(16, 16, (i, j) => { const r = 0.12 + i * 1.02, c = 0.21 * Math.sqrt(Math.max(0, 1 - (2 * i - 1.05) ** 2 * 0.86)), a = j * Math.PI * 2, tw = 0.75 - i * 0.45, x = Math.cos(a) * c / 2, z = Math.sin(a) * 0.022; return [x * Math.cos(tw) - z * Math.sin(tw), r, x * Math.sin(tw) + z * Math.cos(tw)]; });
+  add(propeller, new THREE.LatheGeometry(Array.from({ length: 9 }, (_, i) => { const t = i / 8; return new THREE.Vector2(0.24 * Math.sqrt(Math.max(0, 1 - t * t)), t * 0.46); }), 20), ring, 0, 0, -0.05, Math.PI / 2);
+  const blade = surface(8, 10, (i, j) => { const r = 0.12 + i * 1.02, c = 0.21 * Math.sqrt(Math.max(0, 1 - (2 * i - 1.05) ** 2 * 0.86)), a = j * Math.PI * 2, tw = 0.75 - i * 0.45, x = Math.cos(a) * c / 2, z = Math.sin(a) * 0.022; return [x * Math.cos(tw) - z * Math.sin(tw), r, x * Math.sin(tw) + z * Math.cos(tw)]; });
   for (let i = 0; i < 3; i++) add(propeller, blade.clone(), dark, 0, 0, 0.06, 0, 0, i * Math.PI * 2 / 3);
   blade.dispose();
-  add(propeller, new THREE.RingGeometry(0.3, 1.14, 56), glow(0xdfe8ff, { transparent: true, opacity: 0.07, side: THREE.DoubleSide, depthWrite: false }), 0, 0, 0.07);
+  add(propeller, new THREE.RingGeometry(0.3, 1.14, 28), glow(0xdfe8ff, { transparent: true, opacity: 0.07, side: THREE.DoubleSide, depthWrite: false }), 0, 0, 0.07);
   // turbo: chama em camadas
   const flame = new THREE.Group(); flame.position.set(0, 0.12, -2.12); flame.rotation.x = -Math.PI / 2; g.add(flame);
   const flameColor = COLORS[s.turbo][1], dim = s.turbo === 17;
@@ -385,5 +408,5 @@ export function planeMesh(team, mine, skin) {
   if (mine) add(g, cone(0.4, 0.7, 4), glow(0x6dff9a), 0, 2.75, 0, Math.PI);
   else if (team !== null) add(g, new THREE.OctahedronGeometry(0.26), glow(TEAM[team]), 0, 2.55, 0);
   g.scale.setScalar(1.05); g.rotation.order = 'YXZ';
-  return { g, prop: propeller, flame };
+  return { g, prop: propeller, flame, anim: animator(cockpit, s.cockpit === 1) };
 }

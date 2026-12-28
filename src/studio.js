@@ -18,3 +18,4 @@ window.shot = (skin, w, h, pos, look, flame = false) => {
   r.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); cam.position.set(...pos); cam.lookAt(...look); r.render(scene, cam);
   return r.domElement.toDataURL('image/png');
 };
+window.frame = (t, pos, look) => { cur.anim(t); cam.position.set(...pos); cam.lookAt(...look); r.render(scene, cam); return r.domElement.toDataURL('image/png'); };

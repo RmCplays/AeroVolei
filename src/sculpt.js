@@ -23,6 +23,7 @@ const smin = (a, b, k) => { if (k <= 0) return Math.min(a, b); const h = Math.ma
  * Devolve uma BufferGeometry com normais lisas e cores por vértice.
  */
 export function sculpt(solids, { paint = [], cuts = [], cell = 0.028 } = {}) {
+  cell *= 1.7; // cabeças são pequenas na tela: malha mais leve
   const field = (x, y, z) => {
     let d = 1e9;
     for (const p of solids) d = smin(d, dist(p, x, y, z), p.k);

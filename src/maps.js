@@ -20,19 +20,19 @@ function tint(geo, f) {
   for (let i = 0; i < p.count; i++) { c.set(f(p.getY(i), p.getX(i), p.getZ(i))); out.push(c.r, c.g, c.b); }
   geo.setAttribute('color', new THREE.Float32BufferAttribute(out, 3)); return geo;
 }
-const box = new RoundedBoxGeometry(1, 1, 1, 3, 0.08), ball = deform(new THREE.IcosahedronGeometry(1, 4), 0.14, 1.6), cone = new THREE.ConeGeometry(1, 1, 32),
-  pyramid = new THREE.ConeGeometry(1, 1, 4), cyl = new THREE.CylinderGeometry(1, 1, 1, 28), prism = new THREE.CylinderGeometry(1, 1, 1, 3),
-  arch = new THREE.CylinderGeometry(1, 1, 1, 40, 1, false, -Math.PI / 2, Math.PI);
+const box = new RoundedBoxGeometry(1, 1, 1, 1, 0.08), ball = deform(new THREE.IcosahedronGeometry(1, 2), 0.14, 1.6), cone = new THREE.ConeGeometry(1, 1, 14),
+  pyramid = new THREE.ConeGeometry(1, 1, 4), cyl = new THREE.CylinderGeometry(1, 1, 1, 12), prism = new THREE.CylinderGeometry(1, 1, 1, 3),
+  arch = new THREE.CylinderGeometry(1, 1, 1, 18, 1, false, -Math.PI / 2, Math.PI);
 // pinheiro: saias sobrepostas, com a borda irregular
 const tier = (r, h, y, shade) => {
-  const g = new THREE.ConeGeometry(r, h, 18, 3, true), p = g.attributes.position;
+  const g = new THREE.ConeGeometry(r, h, 12, 1, true), p = g.attributes.position;
   for (let i = 0; i < p.count; i++) { const k = 0.5 - p.getY(i) / h, a = Math.atan2(p.getX(i), p.getZ(i)); p.setXYZ(i, p.getX(i) * (1 + Math.sin(a * 9) * 0.13 * k), p.getY(i) - Math.abs(Math.sin(a * 4.5)) * 0.09 * k * h, p.getZ(i) * (1 + Math.sin(a * 9) * 0.13 * k)); }
   g.computeVertexNormals(); g.translate(0, y, 0);
   return tint(g, v => new THREE.Color(1, 1, 1).multiplyScalar(shade + (v - y + h / 2) / h * 0.45));
 };
 const pine = mergeGeometries([tier(1, 1.25, 0.6, 0.55), tier(0.8, 1.1, 1.15, 0.65), tier(0.58, 0.95, 1.65, 0.75), tier(0.34, 0.75, 2.1, 0.85)]);
 const snowPine = tint(pine.clone(), () => 0xffffff);
-const trunk = new THREE.CylinderGeometry(0.11, 0.18, 0.8, 10), smooth = new THREE.SphereGeometry(1, 32, 24);
+const trunk = new THREE.CylinderGeometry(0.11, 0.18, 0.8, 5), smooth = new THREE.SphereGeometry(1, 14, 10);
 const SHARED = [box, ball, cone, pyramid, cyl, prism, arch, pine, snowPine, trunk, smooth];
 
 const dummy = new THREE.Object3D();
@@ -108,7 +108,7 @@ function ring(n, r0, r1, make) { return Array.from({ length: n }, (_, i) => { co
 function mountains(g, color, cap, n = 26) {
   const base = new THREE.Color(color), c = new THREE.Color();
   const shapes = [0, 1, 2, 3].map(k => {
-    const geo = new THREE.ConeGeometry(1, 1, 40, 18, true), p = geo.attributes.position;
+    const geo = new THREE.ConeGeometry(1, 1, 24, 8, true), p = geo.attributes.position;
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), y = p.getY(i), z = p.getZ(i), a = Math.atan2(x, z), h = y + 0.5;
       const f = 1 + (Math.sin(a * 5 + k * 2 + h * 4) * 0.14 + Math.sin(a * 11 + k - h * 9) * 0.08 + noise(x * 7 + k, y * 7, z * 7) * 0.22) * (1 - h * 0.6);
