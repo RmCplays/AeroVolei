@@ -1,17 +1,16 @@
 import * as THREE from 'three';
 import { Peer } from 'peerjs';
 import { A, makeGame, step, predict, sideOf, forward } from './sim.js';
+import { TEAM, COLORS, DECALS, COCKPITS, DEFAULT_SKIN, cleanSkin, decalCanvas, planeMesh, disposeObject, hexCss } from './skins.js';
+import { MAPS, MAP_IDS, pickMap, setMap, updateMap } from './maps.js';
 
 const $ = id => document.getElementById(id);
 const store = { get(k, d) { try { return localStorage.getItem('avolei.' + k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('avolei.' + k, v); } catch { } } };
-const TEAM = [0x2f8bff, 0xff7a1a];
 
 /* ---------- cena ---------- */
 const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x0b1430);
-scene.fog = new THREE.Fog(0x0b1430, 90, 230);
 scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x1a2040, 1.6));
 const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(20, 50, 10); scene.add(sun);
 
@@ -32,7 +31,7 @@ function lines(pts, color, opacity = 1) {
     for (let x = -HW; x <= HW; x += 6.5) p.push([x, 0, z], [x, H, z]);
     for (let y = 0; y <= H; y += 8) p.push([-HW, y, z], [HW, y, z]);
     for (const x of [-HW, HW]) { for (let y = 0; y <= H; y += 8) p.push([x, y, 0], [x, y, z]); for (let k = 0; k <= 4; k++) p.push([x, 0, z * k / 4], [x, H, z * k / 4]); }
-    lines(p, c, 0.35);
+    lines(p, c, 0.6);
     const f = [];
     for (let x = -HW; x <= HW; x += 6.5) f.push([x, 0.03, 0], [x, 0.03, z]);
     for (let k = 1; k <= 6; k++) f.push([-HW, 0.03, z * k / 6], [HW, 0.03, z * k / 6]);
@@ -44,9 +43,6 @@ function lines(pts, color, opacity = 1) {
   lines(n, 0xffffff, 0.55);
   add(new THREE.BoxGeometry(HW * 2, 0.5, 0.5), glow(0xffffff), 0, NET, 0);
   for (const x of [-HW, HW]) add(new THREE.CylinderGeometry(0.5, 0.5, NET + 1, 10), glow(0xffd84a), x, (NET + 1) / 2, 0);
-  const stars = [];
-  for (let i = 0; i < 500; i++) { const a = Math.random() * 6.283, r = 130 + Math.random() * 60; stars.push(new THREE.Vector3(Math.cos(a) * r, Math.random() * 100 - 10, Math.sin(a) * r)); }
-  scene.add(new THREE.Points(new THREE.BufferGeometry().setFromPoints(stars), new THREE.PointsMaterial({ color: 0x9db4ff, size: 0.8, fog: false })));
 }
 const ballMesh = new THREE.Group(); scene.add(ballMesh);
 add(new THREE.IcosahedronGeometry(A.BR, 2), mat(0xfff4d0, { emissive: 0x443a20, flatShading: true }), 0, 0, 0, ballMesh);
@@ -56,28 +52,6 @@ const shadow = flat(new THREE.CircleGeometry(A.BR, 28), 0x000000, 0.5);
 const landing = flat(new THREE.RingGeometry(2.3, 3.1, 36), 0xffe14a, 0.95);
 const drop = lines([[0, 0, 0], [0, 1, 0]], 0xffffff, 0.3);
 
-const COLORS = [['Do time', null], ['Vermelho', 0xd7141a], ['Vinho', 0x7b1023], ['Laranja', 0xff7a00], ['Amarelo', 0xffd400], ['Dourado', 0xc99a2e],
-  ['Verde limão', 0x8ce000], ['Verde', 0x0d9b4a], ['Verde escuro', 0x0b4d32], ['Azul claro', 0x35c6f4], ['Azul', 0x1756d6], ['Azul marinho', 0x14235c],
-  ['Roxo', 0x7a2bd1], ['Rosa', 0xff4fa3], ['Branco', 0xf4f6f8], ['Prata', 0xb4bcc6], ['Cinza', 0x5b626b], ['Preto', 0x15171b]];
-const colorId = v => (Number.isInteger(+v) && +v >= 0 && +v < COLORS.length ? +v : 0);
-function planeMesh(team, mine, color = 0) {
-  const g = new THREE.Group(), paint = mat(COLORS[colorId(color)][1] ?? TEAM[team]), body = paint, stripe = mat(TEAM[team], { emissive: TEAM[team], emissiveIntensity: 0.35 }), white = mat(0xe8eefc), dark = mat(0x222838);
-  add(new THREE.CylinderGeometry(0.55, 0.3, 3, 10), body, 0, 0, -0.1, g).rotation.x = Math.PI / 2;
-  add(new THREE.ConeGeometry(0.55, 0.9, 10), white, 0, 0, 1.85, g).rotation.x = Math.PI / 2;
-  add(new THREE.BoxGeometry(4.6, 0.16, 1.1), body, 0, 0, 0.25, g);
-  for (const x of [-2.1, 2.1]) add(new THREE.BoxGeometry(0.65, 0.22, 1.16), stripe, x, 0, 0.25, g);
-  add(new THREE.TorusGeometry(0.52, 0.1, 6, 20), stripe, 0, 0, -0.7, g);
-  add(new THREE.BoxGeometry(0.18, 0.3, 0.72), stripe, 0, 0.95, -1.45, g);
-  add(new THREE.BoxGeometry(1.8, 0.12, 0.6), white, 0, 0, -1.45, g);
-  add(new THREE.BoxGeometry(0.14, 0.9, 0.7), body, 0, 0.5, -1.45, g);
-  add(new THREE.SphereGeometry(0.42, 10, 8), dark, 0, 0.42, 0.5, g);
-  const prop = add(new THREE.BoxGeometry(2, 0.14, 0.06), dark, 0, 0, 2.35, g);
-  const flame = add(new THREE.ConeGeometry(0.42, 2.6, 10), glow(0xffd23a, { transparent: true, opacity: 0.9 }), 0, 0, -2.9, g);
-  flame.rotation.x = -Math.PI / 2;
-  if (mine) add(new THREE.ConeGeometry(0.45, 0.8, 4), glow(0x6dff9a), 0, 2.3, 0, g).rotation.x = Math.PI;
-  g.scale.setScalar(1.05); g.rotation.order = 'YXZ'; scene.add(g);
-  return { g, prop, flame };
-}
 let meshes = [];
 const sparks = [];
 function burst(x, y, z, color, n) {
@@ -214,19 +188,23 @@ function readInput(idx, solo) {
 }
 
 /* ---------- partida ---------- */
-const picked = [null, null]; // vale mesmo se o navegador não guardar dados
+const skins = [null, null]; // vale mesmo se o navegador não guardar dados
 let mode = 'menu', game = null, mine = [], cams = [], netInputs = {}, shown = null;
-function opts(k) { return { size: +$(k + 'size').value, target: +$(k + 'target').value, diff: +$(k + 'diff').value, touchRule: $(k + 'rule').checked }; }
-const myColor = i => colorId(picked[i] ?? store.get('color' + i, 0));
+function opts(k) { return { map: pickMap($(k + 'map').value), size: +$(k + 'size').value, target: +$(k + 'target').value, diff: +$(k + 'diff').value, touchRule: $(k + 'rule').checked }; }
+function mySkin(i) {
+  if (!skins[i]) { let saved = null; try { saved = JSON.parse(store.get('skin' + i, '')); } catch { } skins[i] = cleanSkin(saved ?? { paint: +store.get('color' + i, 0) }); }
+  return skins[i];
+}
 function resize() {
   renderer.setSize(innerWidth, innerHeight);
   cams.forEach(c => { c.aspect = innerWidth / innerHeight / cams.length; c.updateProjectionMatrix(); });
 }
 addEventListener('resize', resize);
 function setup(g, myIds) {
-  meshes.forEach(m => scene.remove(m.g));
+  meshes.forEach(m => { scene.remove(m.g); disposeObject(m.g); });
   game = g; mine = myIds; shown = g;
-  meshes = g.planes.map(p => planeMesh(p.team, myIds.includes(p.id), p.color));
+  meshes = g.planes.map(p => { const m = planeMesh(p.team, myIds.includes(p.id), p.skin); scene.add(m.g); return m; });
+  setMap(scene, g.cfg.map);
   cams = (myIds.length ? myIds : [null]).map(() => new THREE.PerspectiveCamera(68, 1, 0.5, 400));
   cams.forEach((c, i) => { const p = g.planes[myIds[i] ?? 0]; c.position.set(p.x, 14, p.z - sideOf(p.team) * 14); });
   $('p2name').hidden = $('boost2').hidden = myIds.length < 2;
@@ -237,11 +215,11 @@ function show(id) { for (const s of ['menu', 'lobby']) $(s).hidden = s !== id; $
 function startLocal(two) {
   const o = opts('b');
   const g = makeGame(o);
-  g.planes[0].human = 'p1'; g.planes[0].color = myColor(0);
+  g.planes[0].human = 'p1'; g.planes[0].skin = mySkin(0);
   const ids = [0];
   if (two) { // coop: mesmo time se houver vaga; senão, um contra o outro
     const id = $('vs2').value === 'coop' && o.size > 1 ? 1 : o.size;
-    g.planes[id].human = 'p2'; g.planes[id].color = myColor(1); ids.push(id);
+    g.planes[id].human = 'p2'; g.planes[id].skin = mySkin(1); ids.push(id);
   }
   mode = 'local'; show(null); setup(g, ids);
 }
@@ -261,7 +239,7 @@ function leave() {
   const p = peer; peer = null; conns = []; hostConn = null; lobby = []; netInputs = {};
   p?.destroy();
   mode = 'menu'; show('menu'); screen('home');
-  setup(makeGame({ size: 2, diff: 1, target: 99 }), []);
+  setup(makeGame({ size: 2, diff: 1, target: 99, map: pickMap('random', false) }), []);
 }
 function drawLobby(list, code, host) {
   $('code').textContent = code;
@@ -289,7 +267,7 @@ function hostRoom() {
       if (!d || typeof d !== 'object') return;
       if (d.k === 'hi') {
         if (mode !== 'lobby' || conns.length >= 5) { c.send({ k: 'no', why: mode !== 'lobby' ? 'A partida já começou.' : 'Sala cheia.' }); return; }
-        c.pname = String(d.name).slice(0, 14); c.color = colorId(d.color);
+        c.pname = String(d.name).slice(0, 14); c.skin = cleanSkin(d.skin);
         const n = [0, 1].map(t => roster().filter(x => x.team === t).length);
         c.team = n[1] <= n[0] ? 1 : 0;
         conns.push(c); syncLobby();
@@ -322,7 +300,7 @@ function joinRoom() {
   peer.on('open', () => {
     const c = peer.connect(PREFIX + code, { serialization: 'json' });
     hostConn = c;
-    c.on('open', () => c.send({ k: 'hi', name: netName, color: myColor(0) }));
+    c.on('open', () => c.send({ k: 'hi', name: netName, skin: mySkin(0) }));
     c.on('close', () => { if (peer) netError('O anfitrião saiu da sala.'); });
     c.on('data', d => {
       clearTimeout(fail);
@@ -338,8 +316,8 @@ function startOnline() {
   o.size = Math.max(o.size, ...[0, 1].map(t => list.filter(x => x.team === t).length));
   const g = makeGame(o), used = [0, 0];
   const seat = team => g.planes.find(p => p.team === team && p.slot === used[team]++);
-  const me = seat(lobby.hostTeam); me.human = 'host'; me.color = myColor(0);
-  conns.forEach(c => { const p = seat(c.team); p.human = c.pname; p.color = c.color; c.pid = p.id; });
+  const me = seat(lobby.hostTeam); me.human = 'host'; me.skin = mySkin(0);
+  conns.forEach(c => { const p = seat(c.team); p.human = c.pname; p.skin = c.skin; c.pid = p.id; });
   netInputs = {}; mode = 'host'; show(null); setup(g, [me.id]);
   conns.forEach(c => { c.seen = performance.now(); c.send({ k: 'start', g, you: c.pid }); });
 }
@@ -387,7 +365,7 @@ function tick() {
     mine.forEach((id, i) => inputs[id] = mineIn[i]);
     step(game, 1 / 60, inputs);
     for (const k in netInputs) netInputs[k].dash = false;
-    if (mode === 'menu' && game.state === 'over') setup(makeGame({ size: 2, diff: 1, target: 99 }), []);
+    if (mode === 'menu' && game.state === 'over') setup(makeGame({ size: 2, diff: 1, target: 99, map: pickMap('random', false) }), []);
     for (const e of game.events) { if (mode !== 'menu') fx(e); outEvents.push(e); }
     game.events.length = 0;
     if (mode === 'host' && sendAcc >= 1 / 30) {
@@ -409,9 +387,10 @@ try {
 const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
 let preview = null;
 function showPreview() {
-  if (preview) scene.remove(preview.g);
-  preview = planeMesh(0, false, myColor(editing));
-  preview.g.position.set(0, 60, 0); preview.g.scale.setScalar(1.6);
+  if (preview) { scene.remove(preview.g); disposeObject(preview.g); }
+  preview = planeMesh(0, false, mySkin(editing));
+  preview.g.children.at(-1).visible = false; // sem o marcador de time na vitrine
+  preview.g.position.set(0, 60, 0); preview.g.scale.setScalar(1.6); scene.add(preview.g);
 }
 let prevT = performance.now();
 function frame(now) {
@@ -420,6 +399,7 @@ function frame(now) {
   const dt = Math.min(0.05, (now - prevT) / 1000); prevT = now;
   const g = game;
   if (!g) return;
+  updateMap(dt, now);
   const b = g.ball, k = mode === 'client' ? Math.min(1, dt * 18) : 1;
   ballMesh.position.lerp(tmp.set(b.x, b.y, b.z), k);
   if (ballMesh.position.distanceTo(tmp) > 10) ballMesh.position.copy(tmp);
@@ -449,8 +429,11 @@ function frame(now) {
     const custom = mode === 'menu' && !$('custom').hidden && !$('menu').hidden;
     if (preview) preview.g.visible = custom;
     if (custom) {
-      preview.g.rotation.y = now / 1400; preview.prop.rotation.z += dt * 30; preview.flame.visible = false;
-      cam.position.set(0, 64.5, 13);
+      preview.g.rotation.y = tab === 'cockpit' ? Math.sin(now / 1300) * 0.9 : tab === 'turbo' || tab === 'ring' ? Math.PI * 0.68 + Math.sin(now / 1500) * 0.35 : now / 1800;
+      preview.prop.rotation.z += dt * 30;
+      preview.flame.visible = tab === 'turbo'; preview.flame.scale.y = 0.8 + Math.random() * 0.4;
+      const zoom = tab === 'cockpit' ? 0.75 : 1;
+      cam.position.set(0, 60 + (tab === 'decal' ? 9 : 4.8) * zoom, (tab === 'decal' ? 8 : 12.5) * zoom);
       // o avião fica na metade livre da tela, ao lado do painel
       cam.lookAt(innerWidth > 900 ? -5.5 : 0, innerWidth > 900 ? 60 : 56, 0);
     } else if (mode === 'menu' || mode === 'lobby') {
@@ -489,7 +472,7 @@ function hud(g) {
   $('s0').textContent = g.score[0]; $('s1').textContent = g.score[1];
   $('touch').textContent = g.cfg.touchRule && g.state === 'play' ? `Toques ${g.side ? 'Laranja' : 'Azul'}: ${g.touches}/3` : '';
   let big = '', small = '';
-  if (g.state === 'countdown') { big = String(Math.ceil(g.timer)); small = 'Não deixe a bola cair no seu lado'; }
+  if (g.state === 'countdown') { big = String(Math.ceil(g.timer)); small = `${MAPS[g.cfg.map]?.name ?? ''} · Não deixe a bola cair no seu lado`; }
   if (g.state === 'point') { big = 'PONTO ' + (g.serveTo ? 'AZUL' : 'LARANJA'); small = g.msg; }
   if (g.state === 'over') { big = (g.winner ? 'LARANJA' : 'AZUL') + ' VENCEU!'; small = 'Aperte Esc para voltar ao menu'; }
   $('big').textContent = big; $('small').textContent = small;
@@ -504,7 +487,7 @@ function screen(id) {
   capture = null; $('err').textContent = '';
   for (const s of SCREENS) $(s).hidden = s !== id;
   $('menu').classList.toggle('side', id === 'custom');
-  if (id === 'custom') { drawColors(); showPreview(); }
+  if (id === 'custom') { drawCustom(); showPreview(); }
   if (id === 'tutorial') { page = 0; slide(0); }
   if (id === 'options') drawBinds();
 }
@@ -518,19 +501,38 @@ function escape() {
   if (optionsFromPause) { back(); return; }
   $('pause').hidden = !$('pause').hidden; keys.clear();
 }
-let editing = 0;
-function drawColors() {
-  const box = $('colors'); box.textContent = '';
-  COLORS.forEach(([name, hex], i) => {
+let editing = 0, tab = 'paint';
+const TABS = [['paint', 'Pintura', 'Cor do avião'], ['tips', 'Pontas', 'Cor das pontas das asas'], ['ring', 'Anel', 'Cor do anel traseiro'], ['turbo', 'Turbo', 'Cor do turbo'], ['cockpit', 'Cabine', 'Cabine'], ['decal', 'Adesivos', 'Adesivo das asas']];
+function choose(value) {
+  const skin = mySkin(editing); skin[tab] = value;
+  store.set('skin' + editing, JSON.stringify(skin));
+  drawCustom(); showPreview();
+}
+function drawCustom() {
+  const skin = mySkin(editing), box = $('choices'), scroll = box.scrollTop;
+  box.textContent = ''; box.className = tab;
+  const option = (value, name) => {
     const btn = document.createElement('button');
     btn.title = name; btn.setAttribute('aria-label', name);
-    btn.className = 'sw' + (i === myColor(editing) ? ' on' : '');
-    btn.style.background = hex === null ? 'linear-gradient(135deg,#2f8bff 50%,#ff7a1a 50%)' : '#' + hex.toString(16).padStart(6, '0');
-    btn.onclick = () => { store.set('color' + editing, i); picked[editing] = i; drawColors(); showPreview(); };
-    box.append(btn);
+    if (skin[tab] === value) btn.classList.add('on');
+    btn.onclick = () => choose(value);
+    box.append(btn); return btn;
+  };
+  if (tab === 'cockpit') COCKPITS.forEach(([icon, name], i) => { const b = option(i, name), e = document.createElement('b'); e.textContent = icon; b.append(e, name); });
+  else if (tab === 'decal') DECALS.forEach(([name], i) => {
+    const b = option(i, name);
+    if (i) { const cv = document.createElement('canvas'); cv.width = cv.height = 64; cv.getContext('2d').drawImage(decalCanvas(i), 0, 0, 64, 64); b.append(cv); } else b.textContent = '✕';
   });
-  $('colorname').textContent = COLORS[myColor(editing)][0];
+  else COLORS.forEach(([name, hex], i) => {
+    if (tab === 'turbo' && hex === null) return;
+    const b = option(i, name); b.classList.add('sw');
+    b.style.background = hex === null ? 'linear-gradient(135deg,#2f8bff 50%,#ff7a1a 50%)' : hexCss(hex);
+  });
+  box.scrollTop = scroll;
+  const names = { cockpit: COCKPITS[skin.cockpit][1], decal: DECALS[skin.decal][0] };
+  $('choicename').textContent = `${TABS.find(t => t[0] === tab)[2]}: ${names[tab] ?? COLORS[skin[tab]][0]}`;
   for (const i of [0, 1]) $('cp' + i).classList.toggle('main', editing === i);
+  for (const [k] of TABS) $('tab-' + k).classList.toggle('main', tab === k);
 }
 function drawBinds() {
   const box = $('binds'); box.textContent = '';
@@ -587,7 +589,24 @@ click('resume', () => $('pause').hidden = true);
 click('popt', () => { optionsFromPause = true; $('pause').hidden = true; $('menu').hidden = false; screen('options'); });
 click('prev', () => slide(-1));
 click('next', () => slide(1));
-for (const i of [0, 1]) { click('cp' + i, () => { editing = i; drawColors(); showPreview(); }); click('kp' + i, () => { bindPlayer = i; capture = null; drawBinds(); }); }
+for (const i of [0, 1]) { click('cp' + i, () => { editing = i; drawCustom(); showPreview(); }); click('kp' + i, () => { bindPlayer = i; capture = null; drawBinds(); }); }
+for (const [k, label] of TABS) {
+  const b = document.createElement('button'); b.id = 'tab-' + k; b.textContent = label; $('tabs').append(b);
+  click('tab-' + k, () => { tab = k; $('choices').scrollTop = 0; drawCustom(); });
+}
+click('rnd', () => {
+  const skin = mySkin(editing), n = { paint: COLORS.length, tips: COLORS.length, ring: COLORS.length, cockpit: COCKPITS.length, decal: DECALS.length };
+  for (const k in n) skin[k] = Math.random() * n[k] | 0;
+  skin.turbo = 1 + (Math.random() * (COLORS.length - 1) | 0);
+  store.set('skin' + editing, JSON.stringify(skin)); drawCustom(); showPreview();
+});
+click('std', () => { skins[editing] = { ...DEFAULT_SKIN }; store.set('skin' + editing, JSON.stringify(skins[editing])); drawCustom(); showPreview(); });
+for (const k of ['b', 'o']) {
+  const sel = $(k + 'map');
+  for (const id of MAP_IDS) sel.add(new Option(MAPS[id].name, id));
+  sel.value = store.get('map', 'random'); if (!sel.value) sel.value = 'random';
+  sel.onchange = () => { store.set('map', sel.value); $(k === 'b' ? 'omap' : 'bmap').value = sel.value; };
+}
 click('reset', () => { binds = DEFAULTS.map(d => ({ ...d })); saveBinds(); drawBinds(); });
 for (const k of ['master', 'sfx', 'music', 'engine']) {
   $('v' + k).value = audio[k];

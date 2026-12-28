@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Aero Vôlei</title>
-<meta name="claude:search" content="Jogo 3D de vôlei com aviões no navegador, no estilo de futebol com foguetes. Joga-se contra bots ou online por código ou em tela dividida, com teclado e cores de avião personalizáveis.">
+<meta name="claude:search" content="Jogo 3D de vôlei com aviões no navegador, no estilo de futebol com foguetes. Joga-se contra bots ou online por código ou em tela dividida, com teclado, vários cenários e aviões personalizáveis.">
 <style>
 *{box-sizing:border-box}[hidden]{display:none!important}
 html,body{margin:0;height:100%;overflow:hidden;background:#0b1430;color:#fff;font:15px system-ui,Segoe UI,sans-serif;user-select:none}
@@ -40,8 +40,11 @@ h1{text-align:center}h2{margin:0;font-size:22px}.head{display:flex;gap:12px;alig
 .grid{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px}
 .grid label,#netbox>label{flex-direction:column;align-items:flex-start;font-size:13px;color:#c4d0f5}.grid label.chk{flex-direction:row;padding-bottom:10px}
 label.chk{margin:10px 0}
-#colors{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
-button.sw{height:46px;padding:0;border:3px solid #ffffff30}button.sw.on{border-color:#fff;box-shadow:0 0 0 3px #ffd84a}
+#tabs{gap:6px;margin-top:10px}#tabs button{padding:6px 10px;font-size:13px}
+#choices{display:grid;gap:8px;max-height:min(330px,38vh);overflow-y:auto;padding:5px;grid-template-columns:repeat(6,1fr)}
+#choices button{padding:0;min-height:46px;border:3px solid #ffffff30}#choices button.on{border-color:#fff;box-shadow:0 0 0 3px #ffd84a}
+#choices.cockpit{grid-template-columns:repeat(4,1fr)}#choices.cockpit button{padding:6px 2px;font-size:12px}#choices.cockpit b{display:block;font-size:24px}
+#choices.decal{grid-template-columns:repeat(5,1fr)}#choices.decal button{display:flex;align-items:center;justify-content:center;min-height:62px}#choices canvas{width:54px;height:54px}
 #art svg{width:100%;height:auto;background:#0a1230;border-radius:12px;font-family:system-ui,sans-serif}
 .row.between{justify-content:space-between;margin-top:12px}
 .sliders{display:grid;grid-template-columns:auto 1fr;gap:10px 16px;align-items:center}
@@ -67,6 +70,7 @@ button.sw{height:46px;padding:0;border:3px solid #ffffff30}button.sw.on{border-c
   </div>
   <div id="bot" hidden><div class="head"><button class="back" aria-label="Voltar">←</button><h2>Contra Bot</h2></div>
   <div class="grid">
+    <label>Mapa<select id="bmap"><option value="random">🎲 Aleatório</option></select></label>
     <label>Times<select id="bsize"><option value="1">1 x 1</option><option value="2" selected>2 x 2</option><option value="3">3 x 3</option></select></label>
     <label>Bots<select id="bdiff"><option value="0">Fáceis</option><option value="1" selected>Médios</option><option value="2">Difíceis</option></select></label>
     <label>Pontos<select id="btarget"><option value="5">5</option><option value="7" selected>7</option><option value="15">15</option></select></label>
@@ -82,6 +86,7 @@ button.sw{height:46px;padding:0;border:3px solid #ffffff30}button.sw.on{border-c
     <label>Apelido<input type="text" id="name" placeholder="Seu apelido" maxlength="14" size="14"></label>
     <h3>Criar sala (até 6 jogadores)</h3>
   <div class="grid">
+    <label>Mapa<select id="omap"><option value="random">🎲 Aleatório</option></select></label>
     <label>Times<select id="osize"><option value="1">1 x 1</option><option value="2" selected>2 x 2</option><option value="3">3 x 3</option></select></label>
     <label>Bots<select id="odiff"><option value="0">Fáceis</option><option value="1" selected>Médios</option><option value="2">Difíceis</option></select></label>
     <label>Pontos<select id="otarget"><option value="5">5</option><option value="7" selected>7</option><option value="15">15</option></select></label>
@@ -95,9 +100,11 @@ button.sw{height:46px;padding:0;border:3px solid #ffffff30}button.sw.on{border-c
   </div>
   <div id="custom" hidden><div class="head"><button class="back" aria-label="Voltar">←</button><h2>Customizar</h2></div>
     <div class="row"><button id="cp0">Jogador 1</button><button id="cp1">Jogador 2</button></div>
-    <h3>Cor do avião: <span id="colorname"></span></h3>
-    <div id="colors"></div>
-    <p class="keys">As pontas das asas, o leme e o anel continuam na cor do time.</p>
+    <div id="tabs" class="row"></div>
+    <h3 id="choicename"></h3>
+    <div id="choices"></div>
+    <div class="row between"><button id="rnd">🎲 Surpreenda-me</button><button id="std">Padrão</button></div>
+    <p class="keys">O losango acima de cada avião mostra o time dele.</p>
   </div>
   <div id="tutorial" hidden><div class="head"><button class="back" aria-label="Voltar">←</button><h2>Tutorial</h2></div>
     <h3 id="slidetitle"></h3><div id="art"></div>
