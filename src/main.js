@@ -14,7 +14,7 @@ const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 const scene = new THREE.Scene();
 scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.55;
+scene.environmentIntensity = 0.4;
 scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x9a94a8, 1.5));
 const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(20, 50, 10); scene.add(sun);
 const fill = new THREE.DirectionalLight(0xffffff, 0.7); fill.position.set(-15, 20, -40); scene.add(fill); // para o time do outro lado não ficar escuro
@@ -500,7 +500,7 @@ function escape() {
   $('pause').hidden = !$('pause').hidden; keys.clear();
 }
 let editing = 0, tab = 'paint';
-const TABS = [['paint', 'Pintura', 'Cor do avião'], ['tips', 'Pontas', 'Cor das pontas das asas'], ['ring', 'Anel', 'Cor do anel traseiro'], ['turbo', 'Turbo', 'Cor do turbo'], ['cockpit', 'Cabine', 'Cabine'], ['decal', 'Adesivos', 'Adesivo das asas']];
+const TABS = [['paint', 'Pintura', 'Cor do avião'], ['tips', 'Pontas', 'Cor das pontas das asas'], ['ring', 'Anel', 'Cor do anel traseiro'], ['turbo', 'Turbo', 'Cor do turbo'], ['cockpit', 'Cabine', 'Cabine'], ['decal', 'Adesivos', 'Pintura especial']];
 function choose(value) {
   const skin = mySkin(editing); skin[tab] = value;
   store.set('skin' + editing, JSON.stringify(skin));
