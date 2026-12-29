@@ -7,7 +7,7 @@ import { launch, open, solo, wait, OUT, ROOT } from './lib.mjs';
 const what = process.argv[2] || 'menus', br = await launch(), file = n => path.join(OUT, n + '.png');
 if (what === 'menus') {
   const p = await open(br, { w: 1280, h: 720, name: 'Piloto' }); await p.mouse.click(1000, 300); await wait(2500); await p.screenshot({ path: file('menu') });
-  for (const id of ['play', 'private', 'custom', 'replays', 'tutorial', 'options']) { await p.click('#go-' + id); await wait(500); await p.screenshot({ path: file('menu-' + id) }); await p.click(`#${id} .back`); }
+  for (const id of ['play', 'private', 'custom', 'replays', 'tutorial', 'options']) { await p.click('#go-' + id); await wait(500); await p.screenshot({ path: file('menu-' + id) }); if (id === 'options') for (const t of ['audio', 'pilotar']) { await p.click('#ot-' + t); await wait(300); await p.screenshot({ path: file('menu-options-' + t) }); } await p.click(`#${id} .back`); }
 } else if (what === 'mapas') {
   const p = await open(br, { w: 1280, h: 720 });
   for (const id of await p.$$eval('#bmap option', o => o.map(x => x.value).filter(v => v !== 'random'))) {
