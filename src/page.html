@@ -5,227 +5,379 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Aero Vôlei</title>
 <meta name="claude:search" content="Jogo 3D de vôlei com aviões no navegador, no estilo de futebol com foguetes. Joga-se contra bots ou online por código ou em tela dividida, com teclado, vários cenários e aviões personalizáveis.">
+<style>/*FONTES*/</style>
 <style>
+/* Tudo é medido em rem: a interface inteira cresce junto com a tela. Só transform e opacity são animados, para não pesar. */
+:root{--ink:#0a0f18;--ink2:#141c2a;--ink3:#202b3d;--paper:#f3efe4;--dim:#a5b0c1;--line:#ffffff1c;--sun:#f2c14b;--azul:#3d84c9;--laranja:#dc7a34;--bad:#e0705f;
+--cond:"Barlow Condensed","Arial Narrow",sans-serif;--texto:"Barlow","Segoe UI",sans-serif;--sk:skewX(-10deg)}
+html{font-size:clamp(12px,min(1.25vw,2.222vh),30px)}
 *{box-sizing:border-box}[hidden]{display:none!important}
-html,body{margin:0;height:100%;overflow:hidden;background:#0b1430;color:#fff;font:15px system-ui,Segoe UI,sans-serif;user-select:none}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--ink);color:var(--paper);font-family:var(--texto);font-weight:500;user-select:none}
+body{font-size:1rem;line-height:1.4}
 canvas{display:block}
-.screen{position:fixed;inset:0;z-index:2;display:flex;overflow:auto;background:rgba(6,10,28,.55)}
-.box{margin:auto;width:min(640px,94vw);background:#111a3cee;border:1px solid #34447f;border-radius:16px;padding:22px 26px}
-h1{margin:0;font-size:40px;font-style:italic;letter-spacing:1px}h1 b{color:#ff7a1a}h1 span{color:#2f8bff}
-h3{margin:16px 0 8px;font-size:13px;text-transform:uppercase;color:#9fb0e8}
-.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
-button,select,input[type=text]{font:inherit;border-radius:9px;border:1px solid #4a5aa0;background:#1b2754;color:#fff;padding:9px 14px}
-button{cursor:pointer;font-weight:600}button:hover{filter:brightness(1.25)}button.main{background:#2f6fe0;border-color:#6fa0ff}
-label{display:flex;gap:6px;align-items:center}
-.keys{font-size:13px;color:#c4d0f5;line-height:1.7;margin:14px 0 0}kbd{background:#26346b;border-radius:4px;padding:1px 6px}
-#err{color:#ffb36b;min-height:1.2em;margin:8px 0 0}
-#code{font-size:46px;letter-spacing:10px;font-weight:800;user-select:all;color:#ffd84a}
-li.t0{color:#6fb0ff}li.t1{color:#ffa45c}
-#hud{position:fixed;inset:0;pointer-events:none;text-align:center;text-shadow:0 2px 6px #000}
-#score{position:absolute;top:10px;left:50%;transform:translateX(-50%);display:flex;gap:6px;font-size:34px;font-weight:800}
-#score div{min-width:70px;padding:2px 14px;border-radius:10px;background:#2f8bff}#score div+div{background:#ff7a1a}
-#touch{position:absolute;top:64px;width:100%}
-#big{position:absolute;top:24%;width:100%;font-size:64px;font-weight:900;font-style:italic}
-#small{position:absolute;top:calc(24% + 80px);width:100%;font-size:19px}
-.bar{position:absolute;bottom:22px;left:22px;width:220px;height:14px;border:2px solid #fff8;border-radius:9px;overflow:hidden}
-.bar i{display:block;height:100%;background:linear-gradient(90deg,#ff7a1a,#ffe14a)}
-#boost2{left:auto;right:22px}
-#p2name{position:absolute;top:0;bottom:0;left:50%;width:3px;background:#000}
-#cam{position:absolute;bottom:44px;width:100%;font-size:12px;opacity:.7}
-.screen.side{justify-content:flex-start;background:none}.screen.side .box{margin:auto 0 auto 3vw;width:min(430px,94vw)}
-@media(max-width:900px){.screen.side .box{margin:auto auto 8px}}
-.list{display:grid;gap:10px;max-width:320px;margin:18px auto 4px}
-button.big{font-size:19px;padding:13px;letter-spacing:1px}button.orange{background:#e0661a;border-color:#ffa45c}
-h1{text-align:center}h2{margin:0;font-size:22px}.head{display:flex;gap:12px;align-items:center;margin:10px 0 14px}
-.grid{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px}
-.grid label,#netbox>label{flex-direction:column;align-items:flex-start;font-size:13px;color:#c4d0f5}.grid label.chk{flex-direction:row;padding-bottom:10px}
-label.chk{margin:10px 0}
-#tabs{gap:6px;margin-top:10px}#tabs button{padding:6px 8px;font-size:12px}
-#choices{display:grid;gap:8px;max-height:min(330px,38vh);overflow-y:auto;padding:5px;grid-template-columns:repeat(6,1fr)}
-#choices button{padding:0;min-height:46px;border:3px solid #ffffff30}#choices button.on{border-color:#fff;box-shadow:0 0 0 3px #ffd84a}
-#choices.cockpit{grid-template-columns:repeat(4,1fr)}#choices.cockpit button{padding:6px 2px;font-size:12px}#choices.cockpit b{display:block;font-size:24px}
-#choices.decal{grid-template-columns:repeat(5,1fr)}#choices.decal button{display:flex;align-items:center;justify-content:center;min-height:62px}#choices canvas{width:54px;height:54px}
-#art svg{width:100%;height:auto;background:#0a1230;border-radius:12px;font-family:system-ui,sans-serif}
-.row.between{justify-content:space-between;margin-top:12px}
-.sliders{display:grid;grid-template-columns:auto 1fr;gap:10px 16px;align-items:center}
-#binds{display:grid;grid-template-columns:1fr auto;gap:6px 16px;align-items:center}#binds button{min-width:170px;padding:6px 12px}
-#versao{position:fixed;right:14px;bottom:10px;font-size:13px;color:#fff;opacity:.75;text-shadow:0 1px 3px #000;pointer-events:none}
-#tocando{position:fixed;right:14px;bottom:32px;width:210px;display:grid;grid-template-columns:1fr auto;gap:0 8px;padding:7px 10px 6px;border-radius:9px;background:#0b1236b8;border-left:3px solid #ff7a1a;font-size:12px;line-height:1.3;text-shadow:0 1px 3px #000}
-#tocando b,#tocando span{grid-column:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#tocando span{font-size:11px;opacity:.7}
-#mprox{grid-area:1/2/3/3;align-self:center;padding:2px 4px;border:0;background:none;font-size:14px;opacity:.75}#mprox:hover{opacity:1}
-#mbarra{grid-column:1/3;padding:5px 0 3px;cursor:pointer}#mbarra i{display:block;height:3px;border-radius:2px;background:#ff7a1a}
-#mbarra{background:linear-gradient(#ffffff40,#ffffff40) 0 5px/100% 3px no-repeat}#mbarra:hover i{box-shadow:0 0 6px #ff7a1a}
-#mtempo{grid-column:1/3;font-size:10px;opacity:.65;text-align:right}
-#autor{text-align:center;font-size:12px;letter-spacing:1px;color:#fff;opacity:.35;margin-top:2px}
-#choices.decal button{background:#4a5884}
-@media(max-height:760px){.screen.side .box{padding:12px 18px}.screen.side h1{font-size:28px}.side .head{margin:6px 0 8px}.side #choices{max-height:30vh}.side #tabs{margin-top:6px}}
-#aim{position:absolute;transform:translate(-50%,-50%);border-radius:50%}#aim{width:26px;height:26px;border:2px solid #fff;box-shadow:0 0 4px #000}
 body.playing,body.playing canvas{cursor:none}
-.screen.side .box{background:linear-gradient(160deg,#141f4aee,#0d1533dd);margin:auto 0 auto 3vw;width:min(360px,94vw)}
-.screen.side #custom{margin:0}.screen.side:has(#custom:not([hidden])) .box{width:min(430px,94vw)}
-.screen.side .list{margin:14px 0 2px;max-width:none}.side .grid label{flex:1 1 40%}.side .grid select{width:100%}
-.screen.side .list button{text-align:left;padding:12px 18px;border-left:5px solid #ffffff55;font-style:italic;font-weight:800;transition:transform .12s}
-.screen.side .list button:hover{transform:translateX(8px)}
-button small{display:block;font-size:12px;font-weight:500;font-style:normal;letter-spacing:0;opacity:.75}
-#profile{position:fixed;right:18px;top:16px;display:grid;justify-items:end;gap:3px;text-shadow:0 1px 4px #000}
-#profile b{font-size:22px;font-style:italic;text-transform:uppercase}#profile span{font-size:13px;color:#dbe4ff}
-#queue{position:fixed;left:50%;bottom:34px;transform:translateX(-50%);display:flex;gap:16px;align-items:center;white-space:nowrap;padding:12px 18px;border-radius:14px;background:#111a3cf2;border:2px solid #ffa45c;z-index:3;animation:pulse 1.6s infinite}
-@keyframes pulse{50%{box-shadow:0 0 22px #ff7a1a99}}
-.screen.side .box{position:relative;z-index:1}
-@media(max-width:900px){#profile{right:12px;top:10px}#queue{white-space:normal;width:94vw;justify-content:space-between}}
-#end{background:radial-gradient(circle,#0a102855,#060a1cee);z-index:4}
-#end .box{text-align:center;position:relative;animation:pop .45s cubic-bezier(.2,1.5,.4,1)}
-@keyframes pop{from{transform:scale(.6);opacity:0}}
-#endtitle{font-size:62px;font-weight:900;font-style:italic;letter-spacing:2px}
-#end.win #endtitle{color:#ffd84a;text-shadow:0 0 28px #ffb30088}#end.loss #endtitle{color:#ff6b6b;text-shadow:0 0 28px #c0000088}
-#end.win .box{border-color:#ffd84a}#end.loss .box{border-color:#a4454f}
-#endscore{display:flex;justify-content:center;align-items:center;gap:16px;font-size:46px;margin:6px 0 14px}
-#endscore b{min-width:96px;border-radius:12px;background:#2f8bff}#endscore b+span+b{background:#ff7a1a}#endscore span{font-size:24px;opacity:.6}
-#end table{width:100%;border-collapse:collapse;font-size:14px}#end th{color:#9fb0e8;font-size:12px;text-transform:uppercase;padding:4px}
-#end td{padding:5px;border-top:1px solid #ffffff18}#end td:first-child,#end th:first-child{text-align:left}
-#end tr.t0 td:first-child{color:#6fb0ff}#end tr.t1 td:first-child{color:#ffa45c}#end tr.me{background:#ffffff18;font-weight:700}
-#endrank{min-height:1.4em;margin:10px 0;font-weight:700;color:#ffd84a}#end .row{justify-content:center}
+.i{width:1.2em;height:1.2em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none;pointer-events:none}
+.i.cheio{fill:currentColor;stroke:none}
+h1,h2,h3,p,ul{margin:0;padding:0}
+h2{font:italic 800 3rem/.95 var(--cond);text-transform:uppercase}
+h3{font:600 1.05rem/1 var(--cond);letter-spacing:.09em;text-transform:uppercase;color:var(--sun);margin:1.5rem 0 .5rem}
+.nota{font-size:.88rem;color:var(--dim);line-height:1.5;margin-top:1rem;max-width:34rem}
+kbd{display:inline-block;min-width:1.65em;padding:.05em .45em;border-radius:.2rem;background:var(--paper);color:var(--ink);font:600 .92em/1.5 var(--cond);text-align:center}
+
+/* botões: placa inclinada desenhada no ::before, o texto fica reto */
+button{appearance:none;border:0;background:none;color:inherit;font:600 1.15rem/1 var(--cond);letter-spacing:.04em;text-transform:uppercase;padding:.8rem 1.3rem;position:relative;isolation:isolate;cursor:pointer;outline:0;display:inline-flex;align-items:center;justify-content:center;gap:.55rem;white-space:nowrap}
+button::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--ink3);transform:var(--sk);border-radius:.18rem;transition:background-color .1s}
+button:hover,button:focus-visible{color:var(--ink)}button:hover::before,button:focus-visible::before{background:var(--paper)}
+button:active{transform:translateY(1px)}
+button.main{color:var(--ink)}button.main::before{background:var(--sun)}button.main:hover::before,button.main:focus-visible::before{background:var(--paper)}
+button:disabled{opacity:.35;pointer-events:none}
+.grande{font-size:1.5rem;padding:.9rem 2.4rem}
+.row{display:flex;gap:.9rem;flex-wrap:wrap;align-items:center;margin-top:1.4rem;padding-left:.4rem}
+
+/* telas */
+.screen{position:fixed;inset:0;z-index:2;display:flex;overflow:auto;background:#070b12c4;scrollbar-width:thin;scrollbar-color:#ffffff40 transparent}
+.box{position:relative;z-index:1;margin:auto;width:min(58rem,94vw);background:var(--ink);border-top:.25rem solid var(--sun);padding:2rem 2.4rem;border-radius:.2rem}
+.screen.side{background:linear-gradient(0deg,#0a0f18a8 0,#0a0f1800 14%),linear-gradient(90deg,#0a0f18f7 0,#0a0f18ed 22%,#0a0f18c4 34%,#0a0f1873 46%,#0a0f182b 57%,#0a0f1800 69%)}
+.screen.side .box{background:none;border:0;margin:auto 0;width:min(29rem,100vw);padding:2rem 1rem 3.6rem 3.4rem}
+.side:has(#custom:not([hidden])) .box,.side:has(#bot:not([hidden])) .box,.side:has(#online:not([hidden])) .box{width:min(33rem,100vw)}
+.box>div:not([hidden]){animation:entra .22s cubic-bezier(.2,.8,.3,1)}
+@keyframes entra{from{opacity:0;transform:translateX(-1.4rem)}}
+.head{display:flex;gap:1rem;align-items:center;margin-bottom:1.5rem}
+.head .back{padding:.75rem .85rem;font-size:1.2rem}
+
+/* marca */
+h1{font:italic 800 5.2rem/.93 var(--cond);text-transform:uppercase;letter-spacing:-.015em;margin:0 0 1.6rem -.2rem}
+h1 span,h1 b{display:block;font-weight:800}h1 b{padding-left:1.6rem;color:var(--sun)}
+.quadra{display:flex;gap:.35rem;height:.34rem;width:15.4rem;margin:.6rem 0 0 .2rem;transform:var(--sk)}.quadra i{flex:1;background:var(--azul)}.quadra i+i{background:var(--laranja)}
+#menu:not(.inicio) h1{display:none}
+
+/* menu principal */
+.list{display:grid;gap:.15rem}
+.list button{justify-content:flex-start;text-align:left;font:italic 800 1.95rem/1 var(--cond);letter-spacing:.01em;padding:.62rem 1.3rem;margin-left:-1.3rem;transition:transform .12s ease-out}
+.list button::before{background:var(--paper);transform:var(--sk) scaleX(0);transform-origin:0 50%;transition:transform .14s ease-out}
+.list button:hover,.list button:focus-visible{transform:translateX(1.3rem)}
+.list button:hover::before,.list button:focus-visible::before{transform:var(--sk) scaleX(1)}
+.list button>span{display:grid}
+.list small{font:500 .92rem/1.3 var(--texto);letter-spacing:0;text-transform:none;opacity:.72;margin-top:.2rem}
+.list button.placa{margin:0 0 .55rem;padding:1.05rem 1.5rem;justify-content:space-between}
+.list button.placa::before{transform:var(--sk);background:var(--ink3);transition:background-color .1s}
+.list button.placa:hover,.list button.placa:focus-visible{transform:translateX(.5rem)}
+.list button.placa:hover::before,.list button.placa:focus-visible::before{transform:var(--sk);background:var(--paper)}
+.list button.jogar{font-size:3rem;color:var(--ink);padding:1.15rem 1.5rem}.list button.jogar::before{background:var(--sun)}
+.list button .i{font-size:1.7rem;opacity:.8}
+.frota{display:flex;gap:.7rem;align-items:center}.frota .i{font-size:1.5rem;opacity:1}.frota span{display:flex;gap:.1rem;color:var(--azul)}.frota span+span{color:var(--laranja);transform:scaleX(-1)}
+#autor{font-size:.8rem;letter-spacing:.06em;opacity:.4;margin:.9rem 0 0}
+
+/* linha de opção: nome à esquerda, controle à direita */
+.opt{display:flex;align-items:center;justify-content:space-between;gap:1rem;min-height:3rem;padding:0 .9rem;border-bottom:1px solid var(--line);font-size:1.02rem}
+.opt:hover,.opt:focus-within{background:#ffffff12}
+.opt>label,.opt>span:first-child{flex:1}
+.sel{display:flex;align-items:center;width:16rem;flex:none}
+.sel select{appearance:none;flex:1;min-width:0;border:0;background:none;color:var(--paper);font:600 1.2rem/1.4 var(--cond);letter-spacing:.02em;text-align:center;text-align-last:center;padding:.45rem .1rem;outline:0;cursor:pointer;text-overflow:ellipsis}
+.sel select:focus-visible{color:var(--sun)}select option{background:var(--ink2);color:var(--paper)}
+.sel button{padding:.55rem .6rem;font-size:1rem}.sel button::before{background:none}.sel button:hover::before{background:var(--paper)}
+label.opt{cursor:pointer}
+input[type=checkbox]{appearance:none;width:3.1rem;height:1.55rem;margin:0;background:var(--ink3);transform:var(--sk);border-radius:.18rem;position:relative;cursor:pointer;outline:0;flex:none}
+input[type=checkbox]::after{content:"";position:absolute;left:.22rem;top:.22rem;width:1.25rem;height:1.11rem;background:var(--dim);border-radius:.1rem;transition:transform .12s}
+input[type=checkbox]:checked{background:var(--sun)}input[type=checkbox]:checked::after{background:var(--ink);transform:translateX(1.4rem)}
+input[type=checkbox]:focus-visible{box-shadow:0 0 0 .16rem var(--paper)}
+input[type=range]{appearance:none;height:1.6rem;margin:0;background:none;cursor:pointer;outline:0;--v:50%}
+input[type=range]::-webkit-slider-runnable-track{height:.42rem;border-radius:.1rem;transform:var(--sk);background:linear-gradient(90deg,var(--sun) var(--v),var(--ink3) var(--v))}
+input[type=range]::-moz-range-track{height:.42rem;border-radius:.1rem;background:linear-gradient(90deg,var(--sun) var(--v),var(--ink3) var(--v))}
+input[type=range]::-webkit-slider-thumb{appearance:none;width:.7rem;height:1.4rem;margin-top:-.49rem;background:var(--paper);border-radius:.12rem}
+input[type=range]::-moz-range-thumb{width:.7rem;height:1.4rem;border:0;background:var(--paper);border-radius:.12rem}
+input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 .16rem var(--sun)}
+.opt input[type=range]{width:13.4rem;flex:none}.opt output{width:2.6rem;text-align:right;font:600 1.2rem/1 var(--cond);font-variant-numeric:tabular-nums}
+input[type=text]{border:0;border-bottom:.13rem solid #ffffff45;background:#ffffff12;color:var(--paper);font:600 1.3rem/1 var(--cond);letter-spacing:.03em;padding:.65rem .8rem;border-radius:.15rem .15rem 0 0;outline:0}
+input[type=text]:focus{border-color:var(--sun);background:#ffffff1f}input::placeholder{color:#ffffff70}
+#joincode{width:9rem;text-transform:uppercase;letter-spacing:.2em}#joincode::placeholder{letter-spacing:.03em;text-transform:none}
+#err,#rerr{color:#ffb99f;min-height:1.4em;margin-top:.9rem;font-size:.98rem}
+
+/* abas */
+.abas{display:flex;flex-wrap:wrap;gap:.35rem;padding-left:.3rem}
+.abas button{padding:.62rem .85rem;font-size:1.05rem}#tabs{flex-wrap:nowrap}#tabs button{padding:.62rem .78rem}
+.abas .main,.abas .main:hover{color:var(--ink)}.abas .main::before,.abas .main:hover::before{background:var(--paper)}
+.abas+.abas{margin-top:.8rem}
+
+/* garagem */
+#choicename{color:var(--paper);font:italic 800 1.5rem/1 var(--cond);letter-spacing:0;margin:1.3rem 0 .7rem}
+#choices{display:grid;gap:.5rem;height:17rem;align-content:start;overflow-y:auto;padding:.3rem;grid-template-columns:repeat(6,1fr);scrollbar-width:thin;scrollbar-color:#ffffff40 transparent}
+#choices button{padding:0;min-height:3.4rem;border-radius:.2rem;background:var(--ink3);box-shadow:inset 0 0 0 1px #ffffff26;transition:transform .1s}#choices button::before{display:none}
+#choices button:hover,#choices button:focus-visible{transform:scale(1.07);z-index:1;color:var(--paper);box-shadow:0 0 0 .14rem var(--paper)}
+#choices button.on{box-shadow:0 0 0 .15rem var(--ink),0 0 0 .34rem var(--sun)}
+#choices.cockpit{grid-template-columns:repeat(4,1fr)}#choices.cockpit button{flex-direction:column;gap:.35rem;padding:.6rem .2rem;font:500 .84rem/1.1 var(--texto);letter-spacing:0;text-transform:none;white-space:normal}#choices.cockpit b{font-size:1.7rem;font-weight:400;line-height:1}
+#choices.decal{grid-template-columns:repeat(5,1fr)}#choices.decal button{min-height:4.9rem;background:#3a475c}#choices canvas{width:4.2rem;height:4.2rem}
+.entre{justify-content:space-between}
+
+/* cantos do menu */
+#profile{position:fixed;right:2rem;top:1.7rem;display:grid;grid-template-columns:auto 15rem;gap:0 1rem;align-items:center;padding:.8rem 1.1rem .9rem .9rem;background:#0a0f18d9;border-radius:.2rem}
+#emblema{width:4.6rem;height:4.6rem;grid-row:1/4}
+#profile input{width:100%;padding:.3rem .5rem;font-size:1.35rem;margin-bottom:.4rem}
+#profile div{display:flex;justify-content:space-between;align-items:baseline;font-size:.86rem;color:var(--dim)}#tier{font:italic 800 1.3rem/1 var(--cond);text-transform:uppercase}
+.trilho{height:.34rem;background:var(--ink3);transform:var(--sk);overflow:hidden;margin-top:.45rem}.trilho i{display:block;height:100%;background:var(--sun);transform-origin:0 50%;transition:transform .9s cubic-bezier(.2,.8,.2,1)}
+#profile .trilho{display:block;grid-column:2}
+#versao{position:fixed;right:2rem;bottom:.9rem;font-size:.82rem;opacity:.7;text-shadow:0 1px 3px #000;pointer-events:none;z-index:2}
+#dicas{position:fixed;left:3.4rem;bottom:1rem;display:flex;gap:1.4rem;font-size:.86rem;color:var(--dim);pointer-events:none}#dicas span{display:flex;gap:.45rem;align-items:center}
+#tocando{position:fixed;right:2rem;bottom:2.6rem;width:17rem;display:grid;grid-template-columns:auto 1fr auto;gap:0 .8rem;align-items:center;padding:.6rem .8rem .55rem;background:#0a0f18d9;border-radius:.2rem;font-size:.95rem;line-height:1.25}
+#tocando b,#tocando span{grid-column:2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}#tocando span{font-weight:500;font-size:.8rem;color:var(--dim)}
+#ondas{grid-area:1/1/3/2;display:flex;gap:.16rem;height:1.3rem;align-items:flex-end}#ondas i{width:.22rem;height:100%;background:var(--sun);transform-origin:0 100%;animation:onda .9s ease-in-out infinite alternate}#ondas i:nth-child(2){animation-duration:.6s}#ondas i:nth-child(3){animation-duration:.75s}
+@keyframes onda{from{transform:scaleY(.25)}}
+#mprox{grid-area:1/3/3/4;padding:.5rem .55rem;font-size:.95rem}#mprox::before{background:none}#mprox:hover::before{background:var(--paper)}
+#mbarra{grid-column:1/4;padding:.5rem 0 .3rem;cursor:pointer;background:linear-gradient(#ffffff30,#ffffff30) 0 .5rem/100% .2rem no-repeat}#mbarra i{display:block;height:.2rem;background:var(--sun)}
+#mtempo{grid-column:1/4;font-size:.74rem;color:var(--dim);text-align:right;font-variant-numeric:tabular-nums}
+#queue{position:fixed;left:50%;top:1.7rem;transform:translateX(-50%);display:flex;gap:1.1rem;align-items:center;white-space:nowrap;padding:.8rem 1.2rem;background:var(--ink);border-bottom:.2rem solid var(--sun);border-radius:.2rem;z-index:3}
+#queue>div{display:grid}#qtitle{font:italic 800 1.4rem/1.1 var(--cond);text-transform:uppercase}#qinfo{font-size:.9rem;color:var(--dim);font-variant-numeric:tabular-nums}
+.radar{width:2.3rem;height:2.3rem;border-radius:50%;border:.2rem solid var(--ink3);border-top-color:var(--sun);animation:gira 1s linear infinite}
+@keyframes gira{to{transform:rotate(1turn)}}
+
+/* opções e tutorial: painel largo, só o miolo rola */
+#options,#tutorial{display:flex;flex-direction:column}
+.rolar{height:min(30rem,62vh);overflow:auto;margin-top:1rem;padding-right:.6rem;scrollbar-width:thin;scrollbar-color:#ffffff40 transparent}
+.duas{display:grid;grid-template-columns:1fr 1fr;gap:0 2rem}.duas .sel{width:14rem}.duas .opt input[type=range]{width:9.4rem}
+#niveis{margin-bottom:.8rem}#niveis button{flex:1}
+#ajuda{min-height:1.5em;margin-top:.9rem;font-size:.95rem;color:var(--dim)}
+#binds .opt{min-height:2.75rem}#binds button{min-width:9.5rem;padding:.55rem 1rem}#reset{margin-left:auto}#options h2,#tutorial h2{font-size:2.6rem}#options .head,#tutorial .head{margin-bottom:1.1rem}
+.screen:not(.side) #profile,.screen:not(.side) #tocando,.screen:not(.side) #dicas{display:none}
+#slidetitle{color:var(--paper);font:600 1.6rem/1.1 var(--cond);letter-spacing:0;text-transform:none;margin:0 0 1rem}
+#art svg{display:block;width:100%;height:auto;max-height:58vh;background:var(--ink2);border-radius:.2rem;font-family:var(--cond)}
+#dots{display:flex;gap:.45rem}#dots i{width:1.6rem;height:.34rem;background:var(--ink3);transform:var(--sk)}#dots i.on{background:var(--sun)}
+
+/* sala */
+#lobby .box{width:min(36rem,100vw)}
+#lobby h2{margin-bottom:1.3rem}
+#convite{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.9rem 1.2rem;background:#ffffff12;border-left:.25rem solid var(--sun)}
+#convite small{display:block;color:var(--dim);font-size:.88rem}#code{font:600 3.2rem/1 var(--cond);letter-spacing:.2em;user-select:all;color:var(--sun)}
+#players{list-style:none;display:grid;grid-template-columns:1fr 1fr;grid-auto-flow:dense;gap:.45rem .9rem;margin-top:1.4rem}
+#players li{grid-column:1;min-height:3rem;display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:0 .9rem;background:linear-gradient(90deg,#3d84c966,#3d84c922);border-left:.25rem solid var(--azul);font-weight:600;overflow:hidden}
+#players li.t1{grid-column:2;background:linear-gradient(90deg,#dc7a3466,#dc7a3422);border-color:var(--laranja)}
+#players li small{font:600 .9rem/1 var(--cond);text-transform:uppercase;letter-spacing:.05em;opacity:.75}#players li.vaga{background:#ffffff0d;color:var(--dim);font-weight:500;opacity:.75}
+#wait{color:var(--dim)}
+
+/* durante a partida */
+#hud{position:fixed;inset:0;pointer-events:none;text-align:center;contain:strict}
+#score{position:absolute;top:1rem;left:50%;transform:translateX(-50%);display:flex;align-items:stretch;gap:.3rem;height:3.6rem}
+#score>div{position:relative;isolation:isolate;display:flex;align-items:center;gap:1rem;width:11.5rem;padding:0 1.1rem}
+#score>div::before{content:"";position:absolute;inset:0;z-index:-1;transform:var(--sk);background:#17202fee;border-radius:.15rem}
+#score .t0::before{border-right:4.4rem solid var(--azul)}#score .t1::before{border-left:4.4rem solid var(--laranja)}#score .t1{flex-direction:row-reverse}
+#score em{flex:1;font:600 1.25rem/1 var(--cond);letter-spacing:.06em;text-transform:uppercase;display:grid;gap:.4rem;justify-items:start}#score .t1 em{justify-items:end}
+#score span{width:2.4rem;font:italic 800 3.1rem/1 var(--cond);font-variant-numeric:tabular-nums;text-shadow:0 .1rem .2rem #0005}
+#score #meta{width:4.4rem;padding:0;flex-direction:column;justify-content:center;gap:.1rem;font:600 .8rem/1 var(--cond);letter-spacing:.06em;text-transform:uppercase;color:var(--dim)}#meta b{font-size:1.6rem;color:var(--paper)}
+.toques{position:absolute;bottom:.5rem;display:flex;gap:.25rem;height:.3rem;opacity:0;transition:opacity .15s}.toques.vez{opacity:1}.toques i{width:1.15rem;background:#ffffff30;transform:var(--sk)}.toques i.on{background:var(--paper)}.toques.cheio i{background:var(--sun)}
+#big{position:absolute;top:14%;left:0;width:100%;font:italic 800 8rem/1 var(--cond);text-transform:uppercase;text-shadow:0 .2rem 1rem #000a}
+#big.faixa{font-size:5.6rem;padding:.6rem 0;text-shadow:none;isolation:isolate}
+#big.faixa::before{content:"";position:absolute;z-index:-1;inset:0 20%;transform:var(--sk);background:var(--azul);border-radius:.2rem}#big.t1::before{background:var(--laranja)}
+#small{position:absolute;top:calc(14% + 8.2rem);left:0;width:100%;font-size:1.25rem;font-weight:600;text-shadow:0 .1rem .4rem #000}#big.faixa+#small{top:calc(14% + 7.6rem)}
+#feito{position:absolute;top:5.4rem;left:50%;transform:translateX(-50%);font:italic 800 1.7rem/1 var(--cond);text-transform:uppercase;color:var(--sun);text-shadow:0 .1rem .4rem #000c;opacity:0}
+.medidor{position:absolute;bottom:1.6rem;right:1.8rem;width:8.6rem;height:8.6rem}#boost1.esq{right:auto;left:1.8rem}
+.medidor svg{position:absolute;inset:0;transform:rotate(135deg)}.medidor circle{fill:#0a0f18b8;stroke:#ffffff26;stroke-width:9;stroke-dasharray:75 100}.medidor circle+circle{fill:none;stroke:var(--sun)}.medidor.pouco circle+circle{stroke:var(--bad)}
+.medidor b{position:absolute;inset:2.4rem 0 auto;font:italic 800 3.1rem/1 var(--cond);font-variant-numeric:tabular-nums}.medidor small{position:absolute;inset:auto 0 1rem;font:600 .95rem/1 var(--cond);letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+body:has(#end:not([hidden])) #hud,body:has(#menu:not([hidden])) #hud,body:has(#pause:not([hidden])) #hud>:not(#score){visibility:hidden}
+#p2name{position:absolute;top:0;bottom:0;left:50%;width:.25rem;margin-left:-.12rem;background:var(--ink)}
+#cam{position:absolute;bottom:1.5rem;left:50%;transform:translateX(-50%);display:flex;gap:1.3rem;white-space:nowrap;font-size:.95rem;font-weight:600;padding:.5rem 1rem;background:#0a0f18b8;border-radius:.2rem;transition:opacity .4s}#cam span{display:flex;gap:.45rem;align-items:center}
+#aim,#nose{position:absolute;left:0;top:0;border-radius:50%}#aim{width:1.8rem;height:1.8rem;margin:-.9rem;border:.14rem solid var(--paper);box-shadow:0 0 0 1px #0008}#nose{width:.5rem;height:.5rem;margin:-.25rem;background:var(--sun);box-shadow:0 0 0 1px #0008}
+#fps{position:fixed;left:.8rem;top:.7rem;z-index:5;font:600 1rem/1 var(--cond);font-variant-numeric:tabular-nums;padding:.3rem .5rem;background:#0a0f18b8;pointer-events:none}
+
+/* pausa e fim */
+#pause{background:linear-gradient(90deg,#0a0f18f5 0,#0a0f18e4 22%,#0a0f18b8 38%,#0a0f1880 54%,#0a0f1866 72%)}
+#pause .box{background:none;border:0;margin:auto 0;width:min(29rem,100vw);padding:2rem 1rem 2rem 3.4rem}#pause h2{font-size:4.4rem;margin-bottom:1.6rem}
+#end{background:radial-gradient(circle,#0a0f1899,#0a0f18f2);z-index:4}
+#end .box{text-align:center;width:min(50rem,96vw);background:none;border:0;padding:1rem 1.4rem}
+#endtitle{font:italic 800 7.4rem/.9 var(--cond);text-transform:uppercase;animation:chega .4s cubic-bezier(.2,.9,.3,1) both}
+@keyframes chega{from{transform:scale(1.7);opacity:0}}
+#end.win #endtitle{color:var(--sun)}#end.loss #endtitle{color:var(--paper)}
+#endscore{display:flex;justify-content:center;gap:.4rem;margin:.9rem 0 1.3rem;transform:var(--sk);animation:abre .35s .15s cubic-bezier(.2,.9,.3,1) both}
+@keyframes abre{from{transform:var(--sk) scaleX(0)}}
+#endscore b{min-width:8rem;padding:.5rem 0;background:var(--azul);font:800 3.8rem/1 var(--cond)}#endscore b+b{background:var(--laranja)}#endscore b.perdeu{opacity:.55}
+#end table{width:100%;border-collapse:separate;border-spacing:0 .28rem;font-size:1.05rem}#end th{color:var(--dim);font:600 .92rem/1 var(--cond);letter-spacing:.07em;text-transform:uppercase;padding:.3rem 1rem}
+#end td{padding:.55rem 1rem;background:#141c2ae6;font-weight:600;font-variant-numeric:tabular-nums}#end td:first-child,#end th:first-child{text-align:left}
+#end tr.t0 td:first-child{box-shadow:inset .3rem 0 var(--azul)}#end tr.t1 td:first-child{box-shadow:inset .3rem 0 var(--laranja)}#end tr.me td{background:#33415a}
+.mvp{display:inline-block;margin-left:.6rem;padding:.12rem .45rem;background:var(--sun);color:var(--ink);font:600 .86rem/1.1 var(--cond);letter-spacing:.05em;transform:var(--sk)}
+#endrank{margin-top:.9rem;font:600 1.4rem/1 var(--cond);min-height:1em}#endbar{width:22rem;margin:.6rem auto 0}
+#end .row{justify-content:center}#endwait{margin:.8rem auto 0;text-align:center}
 #confetti{position:fixed;inset:0;overflow:hidden;pointer-events:none}
-#confetti i{position:absolute;top:-20px;width:9px;height:15px;animation:fall linear infinite}
+#confetti i{position:absolute;top:-1.5rem;width:.6rem;height:1rem;animation:fall linear infinite}
 @keyframes fall{to{transform:translateY(105vh) rotate(720deg)}}
-#nose{position:absolute;transform:translate(-50%,-50%);width:6px;height:6px;border-radius:50%;background:#ffe14a;box-shadow:0 0 3px #000}
-.replayrow{margin-bottom:10px}.replayrow button{font-size:13px;padding:7px 12px}
-#replaybar{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:3;width:min(860px,96vw);display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;padding:10px 12px;border-radius:14px;background:#111a3ce8;border:1px solid #34447f}
-#replaybar button,#replaybar select{padding:6px 10px;font-size:13px}#rseek{flex:1 1 180px}#rtime{font-size:13px;min-width:84px}
+
+/* replay */
+#replaybar{position:fixed;left:50%;bottom:1rem;transform:translateX(-50%);z-index:3;width:min(66rem,97vw);display:flex;flex-wrap:wrap;gap:.7rem;align-items:center;justify-content:center;padding:.7rem 1.2rem;background:#0a0f18f0;border-top:.2rem solid var(--sun);border-radius:.2rem}
+#replaybar button{padding:.65rem 1rem;font-size:1.05rem}#replaybar select{appearance:none;border:0;background:var(--ink3);color:var(--paper);font:600 1.1rem/1 var(--cond);padding:.6rem .9rem;border-radius:.18rem;outline:0;cursor:pointer}
+#rseek{flex:1 1 12rem}#rtime{font:600 1.1rem/1 var(--cond);min-width:6rem;text-align:center;font-variant-numeric:tabular-nums}
+#rplay .toca,#rplay.parado .pausa{display:none}#rplay.parado .toca{display:block}
+
+/* abertura e troca de tela */
+#abertura{position:fixed;inset:0;z-index:8;display:grid;place-content:center;background:var(--ink);pointer-events:none;transition:opacity .45s}#abertura.fim{opacity:0}
+#abertura h1{margin:0}#abertura .quadra i{animation:enche .7s cubic-bezier(.3,0,.2,1) both;transform-origin:0 50%}#abertura .quadra i+i{animation-delay:.25s}
+@keyframes enche{from{transform:scaleX(0)}}
+#cortina{position:fixed;inset:0 -25%;z-index:6;pointer-events:none;background:linear-gradient(90deg,var(--sun) 1.4rem,var(--ink) 0);transform:translateX(125%) var(--sk)}
+#cortina.vai{animation:cortina .55s .05s cubic-bezier(.6,0,.2,1) both}
+@keyframes cortina{from{transform:var(--sk)}to{transform:translateX(125%) var(--sk)}}
+
+/* telas estreitas ou baixas */
+@media(max-width:900px){.screen.side{background:linear-gradient(#0a0f1800,#0a0f18e6 45%)}.screen.side .box{margin:auto auto 0;padding:1.5rem 1.6rem 3.4rem;width:min(34rem,100vw)}#dicas{display:none}#profile{right:.6rem;top:.6rem}#tocando{display:none}.duas{grid-template-columns:1fr;gap:1.4rem}#pause .box{padding-left:1.6rem}#queue{top:auto;bottom:1rem}}
+@media(max-height:480px){#tocando,#dicas,#emblema,#profile .trilho,#profile div{display:none}#profile{padding:.4rem;grid-template-columns:12rem}#profile input{margin:0}}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01s!important;transition-duration:.01s!important}}
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-volta" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-vai" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+  <symbol id="i-aviao" viewBox="0 0 24 24"><path d="M23 12c0-1-2.5-1.7-5-1.7h-3.200L9.5 2.5H7.300l2.5 7.8H5.5L3.600 7.600H1.8L3 12l-1.200 4.400h1.8l1.900-2.7h4.300l-2.5 7.8h2.200l5.300-7.8H18c2.5 0 5-.7 5-1.7z"/></symbol>
+  <symbol id="i-pc" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="1"/><path d="M8 20h8M12 16v4"/></symbol>
+  <symbol id="i-gente" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6M16 4.8a3.5 3.5 0 010 6.400M18 14.5c2.200.8 3.5 2.7 3.5 5.5"/></symbol>
+  <symbol id="i-dado" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01" stroke-width="2.8"/></symbol>
+  <symbol id="i-baixar" viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M4 20h16"/></symbol>
+  <symbol id="i-tocar" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></symbol>
+  <symbol id="i-pausar" viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></symbol>
+  <symbol id="i-pular" viewBox="0 0 24 24"><path d="M4 4l11 8-11 8zM17 4h3v16h-3z"/></symbol>
+  <symbol id="i-copiar" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="1.5"/><path d="M16 8V5.5A1.5 1.5 0 0014.5 4h-9A1.5 1.5 0 004 5.5v9A1.5 1.5 0 005.5 16H8"/></symbol>
+</svg>
 <canvas id="c"></canvas>
 <div id="hud" hidden>
   <div id="p2name" hidden></div>
-  <div id="score"><div id="s0">0</div><div id="s1">0</div></div>
-  <div id="aim" hidden></div><div id="nose" hidden></div><div id="touch"></div><div id="big"></div><div id="small"></div><div id="cam"></div>
-  <div class="bar" id="boost1"><i></i></div><div class="bar" id="boost2" hidden><i></i></div>
+  <div id="score"><div class="t0"><em>Azul<div class="toques" id="tq0"><i></i><i></i><i></i></div></em><span id="s0">0</span></div><div id="meta"><b id="mnum"></b>pontos</div><div class="t1"><em>Laranja<div class="toques" id="tq1"><i></i><i></i><i></i></div></em><span id="s1">0</span></div></div>
+  <div id="aim" hidden></div><div id="nose" hidden></div><div id="feito"></div><div id="big"></div><div id="small"></div><div id="cam"></div>
+  <div class="medidor" id="boost1"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" pathLength="100"/><circle cx="50" cy="50" r="44" pathLength="100"/></svg><b></b><small>Turbo</small></div><div class="medidor" id="boost2" hidden><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" pathLength="100"/><circle cx="50" cy="50" r="44" pathLength="100"/></svg><b></b><small>Turbo</small></div>
 </div>
-<div class="screen side" id="menu"><div id="profile"><input type="text" id="name" placeholder="Seu apelido" maxlength="14" size="14" aria-label="Apelido"><b id="tier"></b><span id="rankinfo"></span></div>
-<div id="queue" hidden><b id="qtitle"></b><span id="qinfo"></span><button id="qcancel">Cancelar</button></div><div id="tocando" hidden><b id="mtitulo"></b><span id="mautor"></span><button id="mprox" title="Próxima música" aria-label="Próxima música">⏭</button><div id="mbarra"><i></i></div><small id="mtempo"></small></div><div id="versao">v0.1.11</div><div class="box">
-  <h1><span>AERO</span> <b>VÔLEI</b></h1>
+<div id="fps" hidden></div>
+<div class="screen side" id="menu">
+<div id="profile"><svg id="emblema" viewBox="0 0 100 100" aria-hidden="true"></svg><input type="text" id="name" placeholder="Seu apelido" maxlength="14" aria-label="Apelido" autocomplete="off" spellcheck="false"><div><b id="tier"></b><span id="rankinfo"></span></div><span class="trilho"><i id="rankbar"></i></span></div>
+<div id="queue" hidden><div class="radar"></div><div><b id="qtitle"></b><span id="qinfo"></span></div><button id="qcancel">Cancelar</button></div>
+<div id="tocando" hidden><div id="ondas"><i></i><i></i><i></i></div><b id="mtitulo"></b><span id="mautor"></span><button id="mprox" title="Próxima música" aria-label="Próxima música"><svg class="i cheio"><use href="#i-pular"/></svg></button><div id="mbarra"><i></i></div><small id="mtempo"></small></div>
+<div id="dicas"><span><kbd>↑</kbd><kbd>↓</kbd> Navegar</span><span><kbd>Enter</kbd> Escolher</span><span id="dicavolta"><kbd>Esc</kbd> Voltar</span></div>
+<div id="versao">v0.1.11</div>
+<div class="box">
+  <h1><span>Aero</span><b>Vôlei</b><div class="quadra"><i></i><i></i></div></h1>
   <div id="home" class="list">
-    <button class="main big orange" id="go-play">JOGAR<small>fila online 1v1 · 2v2 · 3v3</small></button>
-    <button class="main big" id="go-private">PARTIDA PRIVADA<small>solo ou com amigos</small></button>
-    <button class="big" id="go-custom">GARAGEM</button>
-    <button class="big" id="go-replays">REPLAYS</button>
-    <button class="big" id="go-tutorial">TUTORIAL</button>
-    <button class="big" id="go-options">OPÇÕES</button>
+    <button class="placa jogar" id="go-play"><span>Jogar<small>Fila online 1v1, 2v2 e 3v3</small></span><svg class="i"><use href="#i-vai"/></svg></button>
+    <button id="go-private">Partida privada</button>
+    <button id="go-custom">Garagem</button>
+    <button id="go-replays">Replays</button>
+    <button id="go-tutorial">Tutorial</button>
+    <button id="go-options">Opções</button>
     <div id="autor">By RmC</div>
   </div>
-  <div id="replays" hidden><div class="head"><button class="back" aria-label="Voltar">←</button><h2>Replays</h2></div>
+  <div id="replays" hidden><div class="head"><button class="back" aria-label="Voltar"><svg class="i"><use href="#i-volta"/></svg></button><h2>Replays</h2></div>
     <div class="list">
-      <button class="main big" id="rlast">ÚLTIMA PARTIDA<small>assistir com visão geral</small></button>
-      <button class="big" id="ropen">ABRIR ARQUIVO<small>.aeroreplay salvo ou recebido</small></button>
+      <button class="placa" id="rlast"><span>Última partida<small>Assistir com visão geral</small></span><svg class="i cheio"><use href="#i-tocar"/></svg></button>
+      <button class="placa" id="ropen"><span>Abrir arquivo<small>.aeroreplay salvo ou recebido</small></span><svg class="i"><use href="#i-vai"/></svg></button>
     </div>
     <input type="file" id="rfile" accept=".aeroreplay,application/json" hidden>
-    <p class="keys">No fim de uma partida (ou no menu de pausa) use "Salvar replay". Para mandar em vídeo, abra o replay e use "Baixar vídeo".</p>
-    <p class="keys" id="rerr"></p>
+    <p class="nota">No fim de uma partida (ou no menu de pausa) use "Salvar replay". Para mandar em vídeo, abra o replay e use "Baixar vídeo".</p>
+    <p id="rerr"></p>
   </div>
-  <div id="play" hidden><div class="head"><button class="back" aria-label="Voltar">←</button><h2>Fila online</h2></div>
+  <div id="play" hidden><div class="head"><button class="back" aria-label="Voltar"><svg class="i"><use href="#i-volta"/></svg></button><h2>Fila online</h2></div>
     <div class="list">
-      <button class="main big" id="mm1">1 v 1<small>duelo</small></button>
-      <button class="main big" id="mm2">2 v 2<small>duplas</small></button>
-      <button class="main big" id="mm3">3 v 3<small>trios</small></button>
+      <button class="placa" id="mm1"><span>1 v 1<small>Duelo</small></span><div class="frota"><span><svg class="i cheio"><use href="#i-aviao"/></svg></span><span><svg class="i cheio"><use href="#i-aviao"/></svg></span></div></button>
+      <button class="placa" id="mm2"><span>2 v 2<small>Duplas</small></span><div class="frota"><span><svg class="i cheio"><use href="#i-aviao"/></svg><svg class="i cheio"><use href="#i-aviao"/></svg></span><span><svg class="i cheio"><use href="#i-aviao"/></svg><svg class="i cheio"><use href="#i-aviao"/></svg></span></div></button>
+      <button class="placa" id="mm3"><span>3 v 3<small>Trios</small></span><div class="frota"><span><svg class="i cheio"><use href="#i-aviao"/></svg><svg class="i cheio"><use href="#i-aviao"/></svg><svg class="i cheio"><use href="#i-aviao"/></svg></span><span><svg class="i cheio"><use href="#i-aviao"/></svg><svg class="i cheio"><use href="#i-aviao"/></svg><svg class="i cheio"><use href="#i-aviao"/></svg></span></div></button>
     </div>
-    <p class="keys">Partida até 7 pontos, máximo de 3 toques. Com pelo menos 2 jogadores ela começa; bots completam as vagas que sobrarem.</p>
+    <p class="nota">Partida até 7 pontos, máximo de 3 toques. Com pelo menos 2 jogadores ela começa; bots completam as vagas que sobrarem.</p>
   </div>
-  <div id="private" hidden><div class="head"><button class="back" aria-label="Voltar">←</button><h2>Partida privada</h2></div>
+  <div id="private" hidden><div class="head"><button class="back" aria-label="Voltar"><svg class="i"><use href="#i-volta"/></svg></button><h2>Partida privada</h2></div>
     <div class="list">
-      <button class="main big" id="go-bot">SOLO<small>neste PC, com ou sem bots</small></button>
-      <button class="main big orange" id="go-online">COM AMIGOS<small>sala online por código</small></button>
+      <button class="placa" id="go-bot"><span>Solo<small>Neste PC, com ou sem bots</small></span><svg class="i"><use href="#i-pc"/></svg></button>
+      <button class="placa" id="go-online"><span>Com amigos<small>Sala online por código</small></span><svg class="i"><use href="#i-gente"/></svg></button>
     </div>
   </div>
-  <div id="bot" hidden><div class="head"><button class="back" aria-label="Voltar">←</button><h2>Privada solo</h2></div>
-  <div class="grid">
-    <label>Mapa<select id="bmap"><option value="random">🎲 Aleatório</option></select></label>
-    <label>Times<select id="bsize"><option value="1">1 x 1</option><option value="2" selected>2 x 2</option><option value="3">3 x 3</option></select></label>
-    <label>Bots<select id="bdiff"><option value="-1">Sem bots</option><option value="0">Fáceis</option><option value="1" selected>Médios</option><option value="2">Difíceis</option></select></label>
-    <label>Pontos<select id="btarget"><option value="5">5</option><option value="7" selected>7</option><option value="15">15</option></select></label>
-    <label class="chk"><input type="checkbox" id="brule" checked> Máx. 3 toques</label>
+  <div id="bot" hidden><div class="head"><button class="back" aria-label="Voltar"><svg class="i"><use href="#i-volta"/></svg></button><h2>Privada solo</h2></div>
+    <div class="opt"><label for="bmap">Mapa</label><span class="sel"><select id="bmap"><option value="random">Aleatório</option></select></span></div>
+    <div class="opt"><label for="bsize">Times</label><span class="sel"><select id="bsize"><option value="1">1 x 1</option><option value="2" selected>2 x 2</option><option value="3">3 x 3</option></select></span></div>
+    <div class="opt"><label for="bdiff">Bots</label><span class="sel"><select id="bdiff"><option value="-1">Sem bots</option><option value="0">Fáceis</option><option value="1" selected>Médios</option><option value="2">Difíceis</option></select></span></div>
+    <div class="opt"><label for="btarget">Pontos para vencer</label><span class="sel"><select id="btarget"><option value="5">5</option><option value="7" selected>7</option><option value="15">15</option></select></span></div>
+    <label class="opt"><span>Máximo de 3 toques</span><input type="checkbox" id="brule" checked></label>
+    <div class="row"><button class="main grande" id="solo">Jogar</button></div>
+    <h3>Dois jogadores neste PC</h3>
+    <div class="opt"><label for="vs2">Tela dividida</label><span class="sel"><select id="vs2"><option value="vs">Um contra o outro</option><option value="coop">Mesmo time</option></select></span></div>
+    <div class="row"><button id="duo">Jogar em dupla</button></div>
   </div>
-    <div class="row"><button class="main" id="solo">Jogar</button></div>
-    <h3>2 jogadores neste PC (tela dividida)</h3>
-    <div class="row"><select id="vs2"><option value="vs">um contra o outro</option><option value="coop">mesmo time</option></select><button id="duo">Jogar em dupla</button></div>
-  </div>
-  <div id="online" hidden><div class="head"><button class="back" aria-label="Voltar">←</button><h2>Privada online</h2></div>
-    <p class="keys" id="noonline" hidden>O modo online não funciona nesta versão. Use https://rmcplays.github.io/AeroVolei/</p>
+  <div id="online" hidden><div class="head"><button class="back" aria-label="Voltar"><svg class="i"><use href="#i-volta"/></svg></button><h2>Com amigos</h2></div>
+    <p class="nota" id="noonline" hidden>O modo online não funciona nesta versão. Use https://rmcplays.github.io/AeroVolei/</p>
     <div id="netbox">
-    <h3>Criar sala (até 6 jogadores)</h3>
-  <div class="grid">
-    <label>Mapa<select id="omap"><option value="random">🎲 Aleatório</option></select></label>
-    <label>Times<select id="osize"><option value="1">1 x 1</option><option value="2" selected>2 x 2</option><option value="3">3 x 3</option></select></label>
-    <label>Bots<select id="odiff"><option value="-1">Sem bots</option><option value="0">Fáceis</option><option value="1" selected>Médios</option><option value="2">Difíceis</option></select></label>
-    <label>Pontos<select id="otarget"><option value="5">5</option><option value="7" selected>7</option><option value="15">15</option></select></label>
-    <label class="chk"><input type="checkbox" id="orule" checked> Máx. 3 toques</label>
-  </div>
-    <div class="row"><button class="main" id="host">Criar sala</button></div>
     <h3>Entrar numa sala</h3>
-    <div class="row"><input type="text" id="joincode" placeholder="Código" maxlength="5" size="7"><button class="main" id="join">Entrar</button></div>
+    <div class="row" style="margin-top:0"><input type="text" id="joincode" placeholder="Código" maxlength="5" aria-label="Código da sala" autocomplete="off" spellcheck="false"><button id="join">Entrar</button></div>
+    <h3>Criar uma sala, até 6 jogadores</h3>
+    <div class="opt"><label for="omap">Mapa</label><span class="sel"><select id="omap"><option value="random">Aleatório</option></select></span></div>
+    <div class="opt"><label for="osize">Times</label><span class="sel"><select id="osize"><option value="1">1 x 1</option><option value="2" selected>2 x 2</option><option value="3">3 x 3</option></select></span></div>
+    <div class="opt"><label for="odiff">Bots</label><span class="sel"><select id="odiff"><option value="-1">Sem bots</option><option value="0">Fáceis</option><option value="1" selected>Médios</option><option value="2">Difíceis</option></select></span></div>
+    <div class="opt"><label for="otarget">Pontos para vencer</label><span class="sel"><select id="otarget"><option value="5">5</option><option value="7" selected>7</option><option value="15">15</option></select></span></div>
+    <label class="opt"><span>Máximo de 3 toques</span><input type="checkbox" id="orule" checked></label>
+    <div class="row"><button class="main grande" id="host">Criar sala</button></div>
     </div>
     <div id="err"></div>
   </div>
-  <div id="custom" hidden><div class="head"><button class="back" aria-label="Voltar">←</button><h2>Garagem</h2></div>
-    <div class="row"><button id="cp0">Jogador 1</button><button id="cp1">Jogador 2</button></div>
-    <div id="tabs" class="row"></div>
+  <div id="custom" hidden><div class="head"><button class="back" aria-label="Voltar"><svg class="i"><use href="#i-volta"/></svg></button><h2>Garagem</h2></div>
+    <div class="abas"><button id="cp0">Jogador 1</button><button id="cp1">Jogador 2</button></div>
+    <div id="tabs" class="abas"></div>
     <h3 id="choicename"></h3>
     <div id="choices"></div>
-    <div class="row between"><button id="rnd">🎲 Surpreenda-me</button><button id="std">Padrão</button></div>
-    <p class="keys">O losango acima de cada avião mostra o time dele.</p>
+    <div class="row entre"><button id="rnd"><svg class="i"><use href="#i-dado"/></svg>Surpreenda-me</button><button id="std">Padrão</button></div>
+    <p class="nota">Arraste o avião para girar. Na partida, o losango acima dele mostra o time.</p>
   </div>
-  <div id="tutorial" hidden><div class="head"><button class="back" aria-label="Voltar">←</button><h2>Tutorial</h2></div>
+  <div id="tutorial" hidden><div class="head"><button class="back" aria-label="Voltar"><svg class="i"><use href="#i-volta"/></svg></button><h2>Tutorial</h2></div>
     <h3 id="slidetitle"></h3><div id="art"></div>
-    <div class="row between"><button id="prev">← Anterior</button><span id="dots"></span><button id="next">Próximo →</button></div>
+    <div class="row entre"><button id="prev">Anterior</button><span id="dots"></span><button id="next">Próximo</button></div>
   </div>
-  <div id="options" hidden><div class="head"><button class="back" aria-label="Voltar">←</button><h2>Opções</h2></div>
-    <h3>Áudio</h3>
-    <div class="sliders">
-      <span>Volume geral</span><input type="range" id="vmaster" min="0" max="100">
-      <span>Efeitos</span><input type="range" id="vsfx" min="0" max="100">
-      <span>Música</span><input type="range" id="vmusic" min="0" max="100">
-      <span>Motor do avião</span><input type="range" id="vengine" min="0" max="100">
+  <div id="options" hidden><div class="head"><button class="back" aria-label="Voltar"><svg class="i"><use href="#i-volta"/></svg></button><h2>Opções</h2></div>
+    <div class="abas"><button id="ot-video">Vídeo</button><button id="ot-audio">Áudio</button><button id="ot-pilotar">Controles</button></div>
+    <div class="rolar" id="op-video">
+      <h3 style="margin-top:0">Qualidade</h3>
+      <div class="abas" id="niveis"></div>
+      <div id="vopts"></div>
+      <h3>Tela</h3>
+      <label class="opt" data-ajuda="Ocupa a tela toda, sem as barras do navegador."><span>Tela cheia</span><input type="checkbox" id="cheia"></label>
+      <label class="opt" data-ajuda="Mostra num canto quantos quadros por segundo o jogo está fazendo."><span>Mostrar quadros por segundo</span><input type="checkbox" id="verfps"></label>
     </div>
-    <label class="chk"><input type="checkbox" id="mute"> Silenciar tudo (tecla M)</label>
-    <h3>Mouse (jogador 1)</h3>
-    <div class="grid">
-      <label>Pilotar com<select id="ctrl"><option value="keys">Teclado / controle</option><option value="mouse">Mouse</option></select></label>
-      <label>Câmera<select id="camsel"><option value="1">Travada na bola</option><option value="0">Para a frente</option></select></label>
-      <label>Sensibilidade<input type="range" id="sens" min="30" max="250"></label>
+    <div class="rolar" id="op-audio" hidden>
+      <div class="opt"><label for="vmaster">Volume geral</label><input type="range" id="vmaster" min="0" max="100"><output></output></div><div class="opt"><label for="vsfx">Efeitos</label><input type="range" id="vsfx" min="0" max="100"><output></output></div><div class="opt"><label for="vmusic">Música</label><input type="range" id="vmusic" min="0" max="100"><output></output></div><div class="opt"><label for="vengine">Motor do avião</label><input type="range" id="vengine" min="0" max="100"><output></output></div>
+      <label class="opt"><span>Silenciar tudo <kbd>M</kbd></span><input type="checkbox" id="mute"></label>
     </div>
-    <p class="keys">O mouse move só a mira, a câmera não gira com ele. Clique esquerdo: golpe. Direito: turbo. Meio: troca a câmera.</p>
-    <h3>Controles</h3>
-    <div class="row"><button id="kp0">Jogador 1</button><button id="kp1">Jogador 2</button></div>
-    <p class="keys">Clique num botão e aperte a nova tecla ou botão do mouse. Esc cancela.</p>
-    <div id="binds"></div>
-    <label class="chk"><input type="checkbox" id="inv"> Inverter subir/descer</label>
-    <div class="row"><button id="reset">Restaurar padrão</button></div>
+    <div class="rolar" id="op-pilotar" hidden><div class="duas">
+      <div>
+        <h3 style="margin-top:0">Pilotagem</h3>
+        <div class="opt"><label for="ctrl">Pilotar com</label><span class="sel"><select id="ctrl"><option value="keys">Teclado / controle</option><option value="mouse">Mouse</option></select></span></div>
+        <div class="opt"><label for="camsel">Câmera</label><span class="sel"><select id="camsel"><option value="1">Travada na bola</option><option value="0">Para a frente</option></select></span></div>
+        <div class="opt"><label for="sens">Sensibilidade</label><input type="range" id="sens" min="30" max="250"><output></output></div>
+        <label class="opt"><span>Inverter subir e descer</span><input type="checkbox" id="inv"></label>
+        <p class="nota">O mouse move só a mira, a câmera não gira com ele. Clique esquerdo: golpe. Direito: turbo. Meio: troca a câmera.</p>
+      </div>
+      <div>
+        <h3 style="margin-top:0">Teclas</h3>
+        <div class="abas"><button id="kp0">Jogador 1</button><button id="kp1">Jogador 2</button><button id="reset">Restaurar padrão</button></div>
+        <div id="binds" style="margin-top:.6rem"></div>
+      </div>
+    </div></div>
+    <div id="ajuda"></div>
   </div>
 </div></div>
-<div class="screen" id="lobby" hidden><div class="box">
-  <h3>Código da sala: envie aos amigos</h3><div id="code"></div>
+<div class="screen side" id="lobby" hidden><div class="box">
+  <h2>Sala privada</h2>
+  <div id="convite"><div><small>Envie este código aos amigos</small><div id="code"></div></div><button id="copiar"><svg class="i"><use href="#i-copiar"/></svg><span>Copiar</span></button></div>
   <ul id="players"></ul>
-  <div class="row"><button id="swap">Trocar de time</button><button class="main" id="start">Começar partida</button><span id="wait">Esperando o anfitrião começar…</span><button id="leave">Sair</button></div>
-  <p class="keys">Vagas sem jogador são preenchidas por bots. Máximo de 3 por time. O anfitrião deve manter a janela do jogo aberta.</p>
+  <div class="row"><button class="main" id="start">Começar partida</button><button id="swap">Trocar de time</button><button id="leave">Sair</button></div>
+  <p class="nota" id="wait">Esperando o anfitrião começar…</p>
+  <p class="nota">Vagas sem jogador são preenchidas por bots, se eles estiverem ligados. O anfitrião deve manter a janela do jogo aberta.</p>
 </div></div>
 <div id="replaybar" hidden>
-  <button id="rplay" aria-label="Tocar ou pausar">❚❚</button><input type="range" id="rseek" min="0" value="0" aria-label="Posição"><span id="rtime"></span>
+  <button id="rplay" aria-label="Tocar ou pausar"><svg class="i cheio pausa"><use href="#i-pausar"/></svg><svg class="i cheio toca"><use href="#i-tocar"/></svg></button><input type="range" id="rseek" min="0" value="0" aria-label="Posição"><span id="rtime"></span>
   <select id="rspeed" aria-label="Velocidade"><option value="0.5">0,5x</option><option value="1">1x</option><option value="2">2x</option><option value="4">4x</option></select>
   <select id="rview" aria-label="Câmera"></select>
   <button id="rvideo">Baixar vídeo</button><button id="rsave">Salvar arquivo</button><button id="rexit">Sair</button>
 </div>
 <div class="screen" id="end" hidden><div id="confetti"></div><div class="box">
   <div id="endtitle"></div>
-  <div id="endscore"><b id="es0"></b><span>×</span><b id="es1"></b></div>
+  <div id="endscore"><b id="es0"></b><b id="es1"></b></div>
   <table><thead><tr><th>Piloto</th><th>Pontos</th><th>Cortadas</th><th>Toques</th></tr></thead><tbody id="endrows"></tbody></table>
-  <div id="endrank"></div>
-  <div class="row replayrow"><button id="endsave">⤓ Salvar replay</button><button id="endwatch">▶ Assistir replay</button></div>
-  <div class="row"><button class="main big" id="again"></button><button class="big" id="endmenu">Menu principal</button></div>
-  <p class="keys" id="endwait"></p>
+  <div id="endrank"></div><div class="trilho" id="endbar" hidden><i></i></div>
+  <div class="row"><button class="main" id="again"></button><button id="endmenu">Menu principal</button><button id="endwatch"><svg class="i cheio"><use href="#i-tocar"/></svg>Assistir replay</button><button id="endsave"><svg class="i"><use href="#i-baixar"/></svg>Salvar replay</button></div>
+  <p class="nota" id="endwait"></p>
 </div></div>
 <div class="screen" id="pause" hidden><div class="box">
-  <h3>Menu</h3><div class="row"><button class="main" id="resume">Continuar</button><button id="popt">Opções</button><button id="psave">⤓ Salvar replay</button><button id="quit">Sair da partida</button></div>
+  <h2>Pausa</h2>
+  <div class="list"><button id="resume">Continuar</button><button id="popt">Opções</button><button id="psave">Salvar replay</button><button id="quit">Sair da partida</button></div>
 </div></div>
+<div id="cortina"></div>
+<div id="abertura"><h1><span>Aero</span><b>Vôlei</b><div class="quadra"><i></i><i></i></div></h1></div>
 <script>addEventListener('error',e=>{const d=document.createElement('div');d.textContent='Erro no jogo ('+(document.getElementById('versao')||{}).textContent+', posição '+e.lineno+':'+e.colno+'): '+e.message+' — clique para fechar';d.onclick=()=>{d.remove();window.__err=0};d.style.cssText='position:fixed;left:8px;top:8px;right:8px;z-index:9;background:#a22;padding:8px;border-radius:8px';if(!window.__err){window.__err=1;document.body.append(d)}});</script>
 <script>/*JS*/</script>
 </body>

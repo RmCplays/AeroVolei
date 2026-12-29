@@ -5,11 +5,14 @@ import { TEAM, COLORS, DECALS, COCKPITS, DEFAULT_SKIN, cleanSkin, decalCanvas, p
 import { buildBall, criarArena } from './court.js';
 import { criarGrafica, nivelInicial, tempo } from './grafica.js';
 import { criarEfeitos } from './efeitos.js';
-import { criarVideo } from './video.js';
 import { MAPS, MAP_IDS, pickMap, setMap, updateMap } from './maps.js';
 import { makePlayer } from './musica.js';
+import { OPCOES, NIVEIS, criarVideo } from './video.js';
 
 const $ = id => document.getElementById(id);
+/** só mexe na página quando o valor muda: reescrever texto igual a cada quadro obriga o navegador a refazer a tela */
+const txt = (el, v) => { v = String(v); if (el.__t !== v) { el.__t = v; el.textContent = v; return true; } };
+const tag = (name, cls, ...kids) => { const e = document.createElement(name); if (cls) e.className = cls; e.append(...kids); return e; };
 const store = { get(k, d) { try { return localStorage.getItem('avolei.' + k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('avolei.' + k, v); } catch { } } };
 
 /* ---------- cena ---------- */
@@ -224,7 +227,7 @@ function drawAim() {
   const inGame = playing() && game.state !== 'over';
   document.body.classList.toggle('playing', inGame);
   const on = inGame && mouseMode();
-  $('aim').hidden = $('nose').hidden = !on;
+  if ($('aim').hidden === on) $('aim').hidden = $('nose').hidden = !on;
   if (!on) return;
   const cam = cams[0], w = innerWidth / cams.length, p = game.planes[mine[0]], pos = meshes[mine[0]].g.position;
   const put = (el, dir) => {
@@ -245,13 +248,13 @@ addEventListener('beforeunload', e => { if ((mode === 'local' || mode === 'host'
 let labels = [];
 function makeLabel(p) {
   const cv = document.createElement('canvas'); cv.width = 256; cv.height = 48;
-  const c = cv.getContext('2d');
-  c.font = '600 30px system-ui,Segoe UI,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-  c.lineWidth = 5; c.strokeStyle = '#000a'; c.fillStyle = p.team ? '#ffc08a' : '#a9d2ff';
-  const text = p.name || 'Bot', w = Math.min(250, c.measureText(text).width + 22);
-  c.fillStyle = '#0a102499'; c.fillRect(128 - w / 2, 6, w, 38);
-  c.fillStyle = p.team ? '#ffc08a' : '#a9d2ff';
-  c.strokeText(text, 128, 26, 250); c.fillText(text, 128, 26, 250);
+  const c = cv.getContext('2d'), text = p.name || 'Bot';
+  c.font = '600 32px "Barlow Condensed",sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  const w = Math.min(236, c.measureText(text).width + 34), x = 128 - w / 2;
+  // placa inclinada com uma barra na cor do time, igual ao placar
+  const plate = (a, b, color) => { c.fillStyle = color; c.beginPath(); c.moveTo(a + 7, 5); c.lineTo(b + 7, 5); c.lineTo(b, 43); c.lineTo(a, 43); c.fill(); };
+  plate(x - 4, x + w, '#0a0f18c8'); plate(x - 4, x + 3, p.team ? '#dc7a34' : '#3d84c9');
+  c.fillStyle = '#f3efe4'; c.fillText(text, 131, 26, 216);
   const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace;
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthTest: false, sizeAttenuation: false, fog: false, opacity: p.name ? 1 : 0.8 }));
   sp.scale.set(0.165, 0.031, 1); sp.renderOrder = 10; sp.layers.set(1); scene.add(sp);
@@ -280,13 +283,16 @@ function setup(g, myIds) {
   cenario(g.cfg.map); efeitos.limpar();
   cams = (myIds.length ? myIds : [null]).map(() => new THREE.PerspectiveCamera(68, 1, 0.5, 900));
   cams.forEach((c, i) => { const p = g.planes[myIds[i] ?? 0]; c.position.set(p.x, 14, p.z - sideOf(p.team) * 14); });
-  $('p2name').hidden = $('boost2').hidden = myIds.length < 2;
+  $('p2name').hidden = $('boost2').hidden = myIds.length < 2; $('boost1').classList.toggle('esq', myIds.length > 1);
+  if (myIds.length || mode === 'replay') wipe();
   keys.clear(); pressed.clear();
   resize();
   $('end').hidden = true; endShown = false; overAt = 0;
   if (myIds.length) { resetAim(); lockMouse(); startRec(g); }
 }
 function show(id) { for (const s of ['menu', 'lobby']) $(s).hidden = s !== id; $('pause').hidden = true; $('hud').hidden = id !== null; capture = null; }
+/** cortina que abre ao entrar na partida; esconde a montagem do mapa */
+function wipe() { const c = $('cortina'); c.classList.remove('vai'); c.getBoundingClientRect(); c.classList.add('vai'); }
 let lastTwo = false;
 function startLocal(two) {
   lastTwo = two;
@@ -318,7 +324,24 @@ function record(win) {
 function drawProfile() {
   const [, name, color] = tier();
   $('tier').textContent = name; $('tier').style.color = color;
-  $('rankinfo').textContent = `${rank.mmr} pts · ${rank.w} vitórias · ${rank.l} derrotas`;
+  $('rankinfo').textContent = `${rank.mmr} pts · ${rank.w} V · ${rank.l} D`;
+  $('rankinfo').title = `${rank.w} vitórias e ${rank.l} derrotas na fila online`;
+  $('rankbar').style.transform = `scaleX(${rankStep()})`;
+  $('emblema').innerHTML = emblem(TIERS.indexOf(tier()), color);
+}
+/** quanto falta para a próxima divisão, de 0 a 1 */
+function rankStep() {
+  const i = TIERS.indexOf(tier()), next = TIERS[i + 1];
+  return next ? (rank.mmr - TIERS[i][0]) / (next[0] - TIERS[i][0]) : 1;
+}
+/** brevê da divisão: escudo com asas, que ganham penas a cada divisão */
+function emblem(level, color) {
+  let wings = '';
+  for (let k = 0; k <= Math.min(level, 4); k++) {
+    const y = 36 + k * 8, x = 1 + k * 5;
+    wings += `<path d="M34 ${y + 4}L${x} ${y - 7}L${x + 5} ${y + 1}L34 ${y + 10}Z"/>`;
+  }
+  return `<g fill="${color}">${wings}<g transform="matrix(-1 0 0 1 100 0)">${wings}</g></g><path d="M50 14L70 24V52Q70 72 50 84Q30 72 30 52V24Z" fill="#0a0f18" stroke="${color}" stroke-width="5" stroke-linejoin="round"/><path d="M50 27L55 44H62V50L55 52V60L59 65H41L45 60V52L38 50V44H45Z" fill="${color}"/>${level > 4 ? `<path d="M50 0l3 7 7 .6-5.4 4.8 1.7 7L50 15.6l-6.300 3.800 1.700-7L40 7.600 47 7z" fill="${color}"/>` : ''}`;
 }
 
 /* ---------- fim de partida ---------- */
@@ -328,24 +351,29 @@ function showEnd(g) {
   const el = $('end'); el.hidden = false;
   el.className = 'screen ' + (two ? 'win' : win ? 'win' : 'loss');
   $('endtitle').textContent = two ? `${g.winner ? 'LARANJA' : 'AZUL'} VENCEU!` : win ? 'VITÓRIA!' : 'DERROTA';
-  $('es0').textContent = g.score[0]; $('es1').textContent = g.score[1];
+  [0, 1].forEach(t => { $('es' + t).textContent = g.score[t]; $('es' + t).classList.toggle('perdeu', g.winner !== t); });
   const value = p => p.st[2] * 100 + p.st[1] * 30 + p.st[0] * 10;
   const mvp = g.planes.reduce((a, p) => value(p) > value(a) ? p : a);
   const rows = $('endrows'); rows.textContent = '';
   for (const p of [...g.planes].sort((a, b) => (b.team === g.winner) - (a.team === g.winner) || value(b) - value(a))) {
     const tr = document.createElement('tr'); tr.className = 't' + p.team + (mine.includes(p.id) ? ' me' : '');
-    for (const text of [(p === mvp && value(p) ? '★ ' : '') + (p.name || 'Bot'), p.st[2], p.st[1], p.st[0]]) { const td = document.createElement('td'); td.textContent = text; tr.append(td); }
+    for (const text of [p.name || 'Bot', p.st[2], p.st[1], p.st[0]]) tr.append(tag('td', '', String(text)));
+    if (p === mvp && value(p)) tr.firstChild.append(tag('span', 'mvp', 'MVP'));
     rows.append(tr);
   }
-  $('endrank').textContent = '';
-  if (g.cfg.mm) { const d = record(win); $('endrank').textContent = `${d > 0 ? '+' : ''}${d} pts · ${tier()[1]} (${rank.mmr})`; }
+  $('endrank').textContent = ''; $('endbar').hidden = !g.cfg.mm;
+  if (g.cfg.mm) {
+    const bar = $('endbar').firstElementChild; bar.style.transform = `scaleX(${rankStep()})`; bar.getBoundingClientRect();
+    const d = record(win); bar.style.transform = `scaleX(${rankStep()})`;
+    $('endrank').textContent = `${d > 0 ? '+' : ''}${d} pts · ${tier()[1]} (${rank.mmr})`;
+  }
   $('again').hidden = mode === 'client' && !g.cfg.mm;
   $('again').textContent = g.cfg.mm ? 'Procurar nova partida' : mode === 'local' ? 'Jogar de novo' : 'Revanche';
   $('endwait').textContent = mode === 'client' && !g.cfg.mm ? 'O anfitrião pode pedir revanche.' : '';
   const confetti = $('confetti'); confetti.textContent = '';
-  if (win) for (let i = 0; i < 70; i++) {
+  if (win) for (let i = 0; i < 60; i++) {
     const c = document.createElement('i');
-    c.style.cssText = `left:${Math.random() * 100}%;background:hsl(${Math.random() * 360} 85% 62%);animation-delay:${Math.random() * 2}s;animation-duration:${2.5 + Math.random() * 2}s`;
+    c.style.cssText = `left:${Math.random() * 100}%;background:${['#f2c14b', '#f3efe4', g.winner ? '#dc7a34' : '#3d84c9'][i % 3]};animation-delay:${Math.random() * 2}s;animation-duration:${2.5 + Math.random() * 2}s`;
     confetti.append(c);
   }
   [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => beep(win ? f : 440 - i * 60, 0.3, 'triangle', 0.2), i * 140));
@@ -439,10 +467,10 @@ function applyReplay(dt) {
 }
 function replayBar() {
   const n = rp.data.frames.length, clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-  $('rplay').textContent = rp.playing ? '❚❚' : '▶';
-  if (document.activeElement !== $('rseek')) $('rseek').value = Math.floor(rp.t * RATE);
-  $('rtime').textContent = `${clock(rp.t)} / ${clock(n / RATE)}`;
-  $('rvideo').textContent = video ? 'Parar e salvar vídeo' : 'Baixar vídeo';
+  $('rplay').classList.toggle('parado', !rp.playing);
+  if (document.activeElement !== $('rseek')) { $('rseek').value = Math.floor(rp.t * RATE); fillRange($('rseek')); }
+  if (!rp.warn) txt($('rtime'), `${clock(rp.t)} / ${clock(n / RATE)}`);
+  txt($('rvideo'), video ? 'Parar e salvar vídeo' : 'Baixar vídeo');
 }
 function toggleReplay() {
   if (!rp) return;
@@ -453,7 +481,7 @@ function startVideo() {
   if (video) { video.rec.stop(); return; }
   const type = ['video/webm;codecs=vp9', 'video/webm', 'video/mp4'].find(t => window.MediaRecorder?.isTypeSupported(t));
   const cv = document.createElement('canvas');
-  if (!type || !cv.captureStream) { $('rtime').textContent = 'Este navegador não grava vídeo'; return; }
+  if (!type || !cv.captureStream) { rp.warn = true; txt($('rtime'), 'Este navegador não grava vídeo'); return; }
   const src = $('c'), k = Math.min(1, 1280 / src.width);
   cv.width = Math.round(src.width * k / 2) * 2; cv.height = Math.round(src.height * k / 2) * 2;
   const media = new MediaRecorder(cv.captureStream(30), { mimeType: type, videoBitsPerSecond: 6e6 }), chunks = [], data = rp.data;
@@ -467,8 +495,12 @@ function videoFrame(g) {
   const { ctx, cv } = video;
   ctx.drawImage($('c'), 0, 0, cv.width, cv.height);
   const u = cv.width / 1280;
-  ctx.font = `800 ${34 * u}px system-ui,Segoe UI,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  [0, 1].forEach(t => { const x = cv.width / 2 + (t ? 4 : -74) * u; ctx.fillStyle = t ? '#ff7a1a' : '#2f8bff'; ctx.fillRect(x, 10 * u, 70 * u, 46 * u); ctx.fillStyle = '#fff'; ctx.fillText(g.score[t], x + 35 * u, 34 * u); });
+  ctx.font = `italic 800 ${40 * u}px "Barlow Condensed",sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  [0, 1].forEach(t => {
+    const x = cv.width / 2 + (t ? 3 : -75) * u;
+    ctx.fillStyle = t ? '#dc7a34' : '#3d84c9'; ctx.beginPath(); ctx.moveTo(x + 8 * u, 12 * u); ctx.lineTo(x + 80 * u, 12 * u); ctx.lineTo(x + 72 * u, 58 * u); ctx.lineTo(x, 58 * u); ctx.fill();
+    ctx.fillStyle = '#f3efe4'; ctx.fillText(g.score[t], x + 40 * u, 37 * u);
+  });
 }
 
 /* ---------- rede (anfitrião manda o estado; os outros mandam os comandos) ---------- */
@@ -498,7 +530,8 @@ function leave() {
 function drawLobby(list, code, host) {
   $('code').textContent = code;
   const ul = $('players'); ul.textContent = '';
-  list.forEach(x => { const li = document.createElement('li'); li.className = 't' + x.team; li.textContent = `${x.name} — ${x.team ? 'Laranja' : 'Azul'}`; ul.append(li); });
+  list.forEach(x => { const li = document.createElement('li'); li.className = 't' + x.team; li.append(tag('span', '', x.name), tag('small', '', x.team ? 'Laranja' : 'Azul')); ul.append(li); });
+  for (const t of [0, 1]) for (let i = list.filter(x => x.team === t).length; i < 3; i++) ul.append(tag('li', `t${t} vaga`, 'Vaga livre'));
   $('start').hidden = !host; $('wait').hidden = host;
 }
 let code = '';
@@ -726,12 +759,23 @@ try {
 const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
 let lastState = '', endShown = false, overAt = 0;
 let preview = null, editingShown = 0;
+let spin = 0; // quanto o jogador girou o avião na garagem
 const stage = new THREE.Group(); // plataforma do avião no menu
 {
-  add(new THREE.CylinderGeometry(5.6, 6.2, 0.5, 48), mat(0x1a2450), 0, 0, 0, stage);
-  add(new THREE.TorusGeometry(5.6, 0.09, 8, 64), glow(0x4fa0ff), 0, 0.28, 0, stage).rotation.x = Math.PI / 2;
-  add(new THREE.TorusGeometry(4.2, 0.05, 8, 64), glow(0xff8a2a), 0, 0.28, 0, stage).rotation.x = Math.PI / 2;
-  stage.position.set(0, 57.4, 0); scene.add(stage);
+  const metal = (color, roughness, metalness = 0.6) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
+  // cada faixa do perfil é um anel próprio, para as quinas ficarem vivas
+  const band = (r0, y0, r1, y1, m) => { const o = new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(r0, y0), new THREE.Vector2(r1, y1)], 96), m); o.receiveShadow = true; stage.add(o); };
+  const deck = metal(0x3a4454, 0.5, 0.35), body = metal(0x222b38, 0.45), edge = metal(0x8d99aa, 0.3, 0.8);
+  band(4.7, 0, 0, 0, deck); band(4.95, 0, 4.7, 0, glow(0xffe2a0)); band(5.45, 0.08, 4.95, 0.08, body); band(4.95, 0.08, 4.95, 0, body);
+  band(5.55, -0.02, 5.45, 0.08, edge); band(5.55, -0.42, 5.55, -0.02, body); band(5.2, -0.6, 5.55, -0.42, edge); band(4.3, -1.15, 5.2, -0.6, body); band(0, -1.15, 4.3, -1.15, body);
+  const flat_ = (geo, m, y) => { const o = new THREE.Mesh(geo, m); o.rotation.x = -Math.PI / 2; o.position.y = y; stage.add(o); };
+  // marcas de pista: duas metades, azul e laranja, como a quadra
+  for (const t of [0, 1]) flat_(new THREE.RingGeometry(3.85, 4.05, 48, 1, t * Math.PI + 0.12, Math.PI - 0.24), glow(t ? 0xdc7a34 : 0x3d84c9), 0.015);
+  // sombra macia embaixo do avião, que não depende das sombras de verdade estarem ligadas
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64; const x = cv.getContext('2d'), gr = x.createRadialGradient(32, 32, 2, 32, 32, 32);
+  gr.addColorStop(0, '#000a'); gr.addColorStop(1, '#0000'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+  flat_(new THREE.PlaneGeometry(7, 7), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false }), 0.03);
+  stage.position.set(0, 57.9, 0); scene.add(stage);
 }
 function showPreview() {
   if (preview) { scene.remove(preview.g); disposeObject(preview.g); }
@@ -789,15 +833,22 @@ function frame(now) {
     const cam = cams[i];
     const garage = (mode === 'menu' || mode === 'lobby') && $('pause').hidden;
     if (preview) preview.g.visible = stage.visible = garage;
+    // no menu, a partida dos bots lá embaixo não é desenhada
+    meshes.forEach(m => m.g.visible = !garage); ballMesh.visible = shadow.visible = drop.visible = !garage; if (garage) landing.visible = false;
     if (garage) {
       const custom = !$('custom').hidden && !$('menu').hidden, t = custom ? tab : '';
-      preview.g.rotation.y = t === 'cockpit' ? Math.sin(now / 1300) * 0.9 : t === 'turbo' || t === 'ring' ? Math.PI * 0.68 + Math.sin(now / 1500) * 0.35 : 0.6 + now / 2600;
+      preview.g.rotation.y = spin + (t === 'cockpit' ? Math.sin(now / 1300) * 0.6 : t === 'turbo' || t === 'ring' ? Math.PI * 0.72 + Math.sin(now / 1500) * 0.3 : custom ? 0.6 + now / 2600 : -0.62 + Math.sin(now / 2600) * 0.16);
+      preview.g.position.y = 60 + Math.sin(now / 1100) * 0.09;
       preview.prop.rotation.z += dt * 30; preview.anim(now / 1000);
       preview.flame.visible = t === 'turbo'; preview.flame.scale.y = 0.8 + Math.random() * 0.4;
-      const zoom = t === 'cockpit' ? 0.75 : 1, wide = innerWidth > 900;
-      cam.position.set(0, 60 + (t === 'decal' ? 9 : 4.8) * zoom, (t === 'decal' ? 9 : 13) * zoom * (wide ? 1 : 1.5));
-      // no centro da tela, um pouco para a direita do painel
-      cam.lookAt(wide ? -1.6 : 0, wide ? 60 : 57, 0);
+      // câmera baixa, de frente; ao trocar de aba ela desliza até o novo ponto. O avião fica à direita do painel.
+      const wide = innerWidth > 900, far = wide ? 1 : 1.5;
+      const [y, z, look] = t === 'decal' ? [17, 17, -0.1] : t === 'cockpit' ? [5, 15.5, 0.5] : custom ? [7, 23, 0] : [3.6, 23, 0.35];
+      const u = cam.userData; u.gy ??= y; u.gz ??= z; u.gl ??= look;
+      const k2 = 1 - Math.exp(-dt * 5); u.gy += (y - u.gy) * k2; u.gz += (z - u.gz) * k2; u.gl += (look - u.gl) * k2;
+      const side = wide ? -u.gz * 0.116 * Math.min(1.25, cam.aspect / 1.78) : 0;
+      if (cam.fov !== 40) { cam.fov = 40; cam.updateProjectionMatrix(); } // lente mais fechada que a da partida: não deforma o avião
+      cam.position.set(side, 60 + u.gy, u.gz * far); cam.lookAt(side, (wide ? 60 : 57.5) + u.gl, 0);
     } else if (mode === 'replay') {
       if (rp.view < 0) {
         const far = Math.max(1, 1.75 / cam.aspect);
@@ -840,12 +891,40 @@ function chaseCam(cam, p, pos, dt) {
   cam.position.lerp(tmp, u.blend);
   cam.lookAt(pos.x + d.x * 12, pos.y + d.y * 12 + 1.6, pos.z + d.z * 12);
 }
-function steerHint() {
-  if (!locked()) return 'Clique na tela para prender o mouse';
-  const cam = `${camOn[0] ? 'Câmera na bola' : 'Câmera para a frente'} (${keyName(binds[0].cam)})`;
-  return mouseMode() ? `${cam} · Clique: golpe · Botão direito: turbo · Esc menu` : `${cam} · Esc menu`;
+/* dicas de teclas: aparecem antes de cada saque e quando o mouse está solto; no meio da jogada a tela fica limpa */
+let hintKey = '', camAt = 0;
+function steerHint(g) {
+  const el = $('cam'), free = !locked(), parts = [];
+  if (free) parts.push([null, 'Clique na tela para prender o mouse']);
+  else {
+    parts.push([keyName(binds[0].cam), camOn[0] ? 'Câmera na bola' : 'Câmera para a frente']);
+    if (mouseMode()) parts.push(['Clique esq.', 'Golpe'], ['Clique dir.', 'Turbo']); else parts.push([keyName(binds[0].dash), 'Golpe'], [keyName(binds[0].boost), 'Turbo']);
+    parts.push(['Esc', 'Pausa']);
+  }
+  const key = JSON.stringify(parts);
+  if (key !== hintKey) { if (hintKey) camAt = performance.now(); hintKey = key; el.replaceChildren(...parts.map(([k, t]) => tag('span', '', ...(k ? [tag('kbd', '', k)] : []), t))); }
+  const on = g.state !== 'over' && mode !== 'replay' && (free || g.state === 'countdown' || performance.now() - camAt < 1800);
+  if (el.__on !== on) { el.__on = on; el.style.opacity = on ? 1 : 0; }
+}
+const pop = (el, frames, ms) => el.animate?.(frames, { duration: ms, easing: 'cubic-bezier(.2,.9,.3,1)', fill: 'none' });
+/** lance do próprio jogador: aparece um instante embaixo do placar */
+let stats = null;
+function feat(g) {
+  const st = mine.length === 1 && g.planes[mine[0]].st;
+  if (!st) { stats = null; return; }
+  const [a, b, c] = stats?.g === g ? stats.v : st;
+  const text = st[2] > c ? 'Ponto seu!' : st[1] > b ? 'Cortada!' : st[0] > a ? 'Toque' : '';
+  if (text) { txt($('feito'), text); $('feito').getAnimations?.().forEach(x => x.cancel()); pop($('feito'), [{ opacity: 0, transform: 'translate(-50%,.8rem)' }, { opacity: 1, transform: 'translate(-50%,0)', offset: .15 }, { opacity: 1, transform: 'translate(-50%,0)', offset: .75 }, { opacity: 0, transform: 'translate(-50%,-.5rem)' }], text === 'Toque' ? 700 : 1300); }
+  if (!stats || stats.g !== g || text) stats = { g, v: [...st] };
+}
+let fpsN = 0, fpsAt = performance.now(), showFps = store.get('verfps', '0') === '1';
+function countFps() {
+  if (!showFps) return;
+  fpsN++; const now = performance.now();
+  if (now - fpsAt >= 500) { txt($('fps'), Math.round(fpsN * 1000 / (now - fpsAt)) + ' FPS'); fpsN = 0; fpsAt = now; }
 }
 function hud(g) {
+  countFps();
   if (g.state === 'countdown' && lastState !== 'countdown' && mine.length) resetAim();
   if (g.state === 'over' && mode !== 'menu' && mode !== 'lobby' && mode !== 'replay') {
     if (locked()) freeLock();
@@ -859,16 +938,25 @@ function hud(g) {
     if (p) engine.frequency.value = 45 + Math.hypot(p.vx, p.vy, p.vz) * 3;
   }
   if (mode === 'menu' || mode === 'lobby') { document.body.classList.remove('playing'); return; }
-  $('s0').textContent = g.score[0]; $('s1').textContent = g.score[1];
-  $('touch').textContent = g.cfg.touchRule && g.state === 'play' ? `Toques ${g.side ? 'Laranja' : 'Azul'}: ${g.touches}/3` : '';
-  let big = '', small = '';
+  for (const t of [0, 1]) {
+    if (txt($('s' + t), g.score[t]) && g.score[t]) pop($('s' + t), [{ transform: 'scale(1.9)' }, { transform: 'none' }], 450);
+    const n = g.cfg.touchRule && g.state === 'play' && g.side === t ? g.touches : -1, el = $('tq' + t);
+    if (el.__n !== n) { el.__n = n; el.className = 'toques' + (n < 0 ? '' : ' vez') + (n >= 3 ? ' cheio' : ''); [...el.children].forEach((x, i) => x.className = i < n ? 'on' : ''); }
+  }
+  if ($('meta').hidden !== (g.cfg.target > 50)) $('meta').hidden = g.cfg.target > 50; txt($('mnum'), g.cfg.target);
+  let big = '', small = '', cls = '';
   if (g.state === 'countdown') { big = String(Math.ceil(g.timer)); small = `${MAPS[g.cfg.map]?.name ?? ''} · Não deixe a bola cair no seu lado`; }
-  if (g.state === 'point') { big = 'PONTO ' + (g.serveTo ? 'AZUL' : 'LARANJA'); small = g.msg; }
-  if (mode === 'replay') { small = ''; if (g.state === 'over') big = (g.winner ? 'LARANJA' : 'AZUL') + ' VENCEU!'; }
-  $('boost1').hidden = mode === 'replay';
-  $('big').textContent = big; $('small').textContent = small;
-  $('cam').textContent = g.state === 'over' || mode === 'replay' ? '' : steerHint();
-  mine.forEach((id, i) => $('boost' + (i + 1)).firstElementChild.style.width = g.planes[id].boost + '%');
+  if (g.state === 'point') { big = 'Ponto ' + (g.serveTo ? 'azul' : 'laranja'); small = g.msg; cls = 'faixa t' + (g.serveTo ? 0 : 1); }
+  if (mode === 'replay') { small = ''; if (g.state === 'over') { big = (g.winner ? 'Laranja' : 'Azul') + ' venceu!'; cls = 'faixa t' + (g.winner ? 1 : 0); } }
+  if ($('boost1').hidden !== (mode === 'replay')) $('boost1').hidden = mode === 'replay';
+  if (txt($('big'), big) && big) { $('big').className = cls; pop($('big'), cls ? [{ opacity: 0, transform: 'translateX(-14%)' }, { opacity: 1, transform: 'none' }] : [{ opacity: 0, transform: 'scale(1.6)' }, { opacity: 1, transform: 'none' }], 260); }
+  txt($('small'), small);
+  steerHint(g); feat(g);
+  mine.forEach((id, i) => {
+    const el = $('boost' + (i + 1)), v = Math.round(g.planes[id].boost);
+    if (!txt(el.querySelector('b'), v)) return;
+    el.querySelector('circle+circle').style.strokeDasharray = `${v * .75} 100`; el.classList.toggle('pouco', v < 20);
+  });
 }
 
 /* ---------- menus ---------- */
@@ -877,16 +965,18 @@ let optionsFromPause = false;
 function screen(id) {
   capture = null; $('err').textContent = ''; $('rerr').textContent = '';
   for (const s of SCREENS) $(s).hidden = s !== id;
-  $('menu').classList.toggle('side', id !== 'tutorial' && id !== 'options');
+  $('menu').classList.toggle('side', id !== 'tutorial' && id !== 'options'); $('menu').classList.toggle('inicio', id === 'home'); $('menu').scrollTop = 0;
+  $('dicavolta').hidden = id === 'home';
   if (id !== 'custom') editing = 0;
   if (id === 'custom') drawCustom();
   if (id === 'replays') $('rlast').disabled = !rec?.frames.length;
   if (!preview || editingShown !== editing || id === 'custom') showPreview();
   if (id === 'tutorial') { page = 0; slide(0); }
-  if (id === 'options') drawBinds();
+  if (id === 'options') optTab(optShown);
+  focusFirst();
 }
 function back() {
-  if (optionsFromPause) { optionsFromPause = false; capture = null; $('menu').hidden = true; $('pause').hidden = false; keys.clear(); return; }
+  if (optionsFromPause) { optionsFromPause = false; capture = null; $('menu').hidden = true; $('pause').hidden = false; keys.clear(); focusFirst(); return; }
   screen({ bot: 'private', online: 'private' }[SCREENS.find(x => !$(x).hidden)] || 'home');
 }
 function escape() {
@@ -897,6 +987,8 @@ function escape() {
   if (game.state === 'over') { if (endShown) leave(); return; }
   if (optionsFromPause) { back(); return; }
   $('pause').hidden = !$('pause').hidden; keys.clear();
+  if (!$('pause').hidden) freeLock(); // em tela cheia o Esc chega aqui com o mouse ainda preso
+  focusFirst();
 }
 let editing = 0, tab = 'paint';
 const TABS = [['paint', 'Pintura', 'Cor do avião'], ['tips', 'Pontas', 'Cor das pontas das asas'], ['ring', 'Anel', 'Cor do anel traseiro'], ['turbo', 'Turbo', 'Cor do turbo'], ['cockpit', 'Cabine', 'Cabine'], ['decal', 'Adesivos', 'Pintura especial']];
@@ -912,34 +1004,34 @@ function drawCustom() {
     const btn = document.createElement('button');
     btn.title = name; btn.setAttribute('aria-label', name);
     if (skin[tab] === value) btn.classList.add('on');
-    btn.onclick = () => choose(value);
+    btn.onclick = () => { const n = [...box.children].indexOf(btn), foc = document.activeElement === btn; choose(value); if (foc) box.children[n].focus(); };
     box.append(btn); return btn;
   };
   if (tab === 'cockpit') COCKPITS.forEach(([icon, name], i) => { const b = option(i, name), e = document.createElement('b'); e.textContent = icon; b.append(e, name); });
   else if (tab === 'decal') DECALS.forEach(([name], i) => {
     const b = option(i, name);
-    if (i) { const cv = document.createElement('canvas'); cv.width = cv.height = 64; cv.getContext('2d').drawImage(decalCanvas(i), 0, 0, 64, 64); b.append(cv); } else b.textContent = '✕';
+    if (i) { const cv = document.createElement('canvas'); cv.width = cv.height = 64; cv.getContext('2d').drawImage(decalCanvas(i), 0, 0, 64, 64); b.append(cv); } else b.textContent = 'Sem';
   });
   else COLORS.forEach(([name, hex], i) => {
     if (tab === 'turbo' && hex === null) return;
     const b = option(i, name); b.classList.add('sw');
-    b.style.background = hex === null ? 'linear-gradient(135deg,#2f8bff 50%,#ff7a1a 50%)' : hexCss(hex);
+    b.style.background = hex === null ? 'linear-gradient(115deg,#3d84c9 50%,#dc7a34 50%)' : hexCss(hex);
   });
   box.scrollTop = scroll;
   const names = { cockpit: COCKPITS[skin.cockpit][1], decal: DECALS[skin.decal][0] };
-  $('choicename').textContent = `${TABS.find(t => t[0] === tab)[2]}: ${names[tab] ?? COLORS[skin[tab]][0]}`;
+  $('choicename').textContent = names[tab] ?? COLORS[skin[tab]][0];
   for (const i of [0, 1]) $('cp' + i).classList.toggle('main', editing === i);
   for (const [k] of TABS) $('tab-' + k).classList.toggle('main', tab === k);
 }
 function drawBinds() {
   const box = $('binds'); box.textContent = '';
   for (const [a, label] of ACTIONS) {
-    const name = document.createElement('span'); name.textContent = label;
     const btn = document.createElement('button'), waiting = capture && capture[1] === a;
     btn.textContent = waiting ? 'Aperte uma tecla…' : keyName(binds[bindPlayer][a]);
     btn.id = 'bind-' + a; if (waiting) btn.className = 'main';
     btn.onclick = () => { capture = [bindPlayer, a]; drawBinds(); };
-    box.append(name, btn);
+    const row = tag('div', 'opt', tag('span', '', label), btn); row.dataset.ajuda = 'Clique e aperte a nova tecla ou botão do mouse. Esc cancela.';
+    box.append(row);
   }
   for (const i of [0, 1]) $('kp' + i).classList.toggle('main', bindPlayer === i);
 }
@@ -949,16 +1041,16 @@ const T = (x, y, t, size = 18, color = '#fff', anchor = 'middle') => `<text x="$
 const cap = (x, y, code) => { const t = keyName(code), w = Math.max(44, t.length * 11 + 20); return `<rect x="${x - w / 2}" y="${y - 22}" width="${w}" height="44" rx="8" fill="#eef2ff" stroke="#8fa0d8" stroke-width="4"/>` + T(x, y + 6, t, 18, '#14204a'); };
 const jet = (x, y, color, angle = 0, s = 1) => `<g transform="translate(${x} ${y}) rotate(${angle}) scale(${s})"><path d="M38 0 Q30 -9 10 -9 L-34 -6 L-44 -22 L-52 -22 L-50 6 L12 10 Q32 8 38 0Z" fill="${color}"/><path d="M-6 2 L14 2 L-12 26 L-24 26Z" fill="#dbe4ff"/><ellipse cx="6" cy="-9" rx="11" ry="7" fill="#222838"/><rect x="39" y="-17" width="4" height="34" fill="#c9d4f5"/></g>`;
 const ball = (x, y, r = 20) => `<g><circle cx="${x}" cy="${y}" r="${r}" fill="#fff4d0"/><path d="M${x - r} ${y}Q${x} ${y - r * .7} ${x + r} ${y}M${x} ${y - r}Q${x + r * .7} ${y} ${x} ${y + r}" stroke="#2455c9" stroke-width="4" fill="none"/></g>`;
-const arrow = (d, color = '#ffe14a', dash = '') => `<path d="${d}" fill="none" stroke="${color}" stroke-width="6" stroke-linecap="round" stroke-dasharray="${dash}" marker-end="url(#tip)"/>`;
-const court = `<rect y="270" width="300" height="50" fill="#1b3f73"/><rect x="300" y="270" width="300" height="50" fill="#6b3a1c"/><path d="M300 270V150" stroke="#fff" stroke-width="7"/><path d="M286 160h28M286 185h28M286 210h28M286 235h28" stroke="#fff" stroke-width="2"/>`;
-const ring = (x, y) => `<ellipse cx="${x}" cy="${y}" rx="46" ry="13" fill="none" stroke="#ffe14a" stroke-width="7"/>`;
+const arrow = (d, color = '#f2c14b', dash = '') => `<path d="${d}" fill="none" stroke="${color}" stroke-width="6" stroke-linecap="round" stroke-dasharray="${dash}" marker-end="url(#tip)"/>`;
+const court = `<rect y="270" width="300" height="50" fill="#2d5f92"/><rect x="300" y="270" width="300" height="50" fill="#9a5626"/><path d="M300 270V150" stroke="#fff" stroke-width="7"/><path d="M286 160h28M286 185h28M286 210h28M286 235h28" stroke="#fff" stroke-width="2"/>`;
+const ring = (x, y) => `<ellipse cx="${x}" cy="${y}" rx="46" ry="13" fill="none" stroke="#f2c14b" stroke-width="7"/>`;
 const SLIDES = [
-  ['Derrube a bola no lado adversário', () => court + jet(110, 190, '#2f8bff', -20) + ball(185, 145) + arrow('M205 125Q330 0 455 245', '#fff', '4 12') + ball(465, 248) + T(465, 305, 'PONTO!', 26, '#ffe14a') + jet(520, 130, '#ff7a1a', 180)],
-  ['Pilote o avião', b => jet(300, 160, '#2f8bff', 0, 1.7) + arrow('M300 100V55') + arrow('M300 215V262') + arrow('M205 160H150') + arrow('M395 160H450') + cap(300, 28, b.up) + cap(300, 292, b.down) + cap(95, 160, b.left) + cap(505, 160, b.right)],
-  ['Turbo acelera · Freio fecha a curva', b => jet(190, 80, '#2f8bff', 0, 1.3) + `<path d="M118 80L40 62L75 80L30 92Z" fill="#ffd23a"/>` + arrow('M260 80H370') + cap(470, 80, b.boost) + jet(140, 235, '#2f8bff', 0, 1.1) + arrow('M200 235C330 240 330 150 215 160') + cap(470, 215, b.brake) + T(470, 265, 'FREIO', 16) + T(470, 130, 'TURBO', 16)],
-  ['Golpe: no alto, vira cortada', b => court + jet(195, 80, '#2f8bff', 22, 1.2) + ball(268, 108, 24) + `<path d="M250 62l10 18 6-22 4 24 18-14-10 22" stroke="#ffe14a" stroke-width="5" fill="none"/>` + arrow('M292 122L435 252') + cap(90, 195, b.dash) + T(90, 245, 'GOLPE', 16)],
-  ['O anel mostra onde a bola vai cair', () => court + ball(205, 50) + arrow('M205 85V225', '#fff', '4 12') + ring(205, 280) + jet(85, 225, '#2f8bff', -28) + arrow('M125 208L170 185') + T(85, 305, 'fique atrás', 18, '#ffe14a')],
-  ['Até 3 toques por lado', b => court + jet(70, 215, '#2f8bff', -25, .8) + ball(120, 170, 15) + jet(170, 140, '#2f8bff', -35, .8) + ball(215, 90, 15) + arrow('M235 80Q330 30 420 150', '#fff', '4 12') + ball(432, 165, 15) + T(75, 165, '1', 34, '#ffe14a') + T(165, 90, '2', 34, '#ffe14a') + T(255, 55, '3', 34, '#ffe14a') + cap(480, 60, b.cam) + T(480, 110, 'CÂMERA', 16)]
+  ['Derrube a bola no lado adversário', () => court + jet(110, 190, '#4a90d2', -20) + ball(185, 145) + arrow('M205 125Q330 0 455 245', '#fff', '4 12') + ball(465, 248) + T(465, 305, 'PONTO!', 26, '#f2c14b') + jet(520, 130, '#dc7a34', 180)],
+  ['Pilote o avião', b => jet(300, 160, '#4a90d2', 0, 1.7) + arrow('M300 100V55') + arrow('M300 215V262') + arrow('M205 160H150') + arrow('M395 160H450') + cap(300, 28, b.up) + cap(300, 292, b.down) + cap(95, 160, b.left) + cap(505, 160, b.right)],
+  ['Turbo acelera · Freio fecha a curva', b => jet(190, 80, '#4a90d2', 0, 1.3) + `<path d="M118 80L40 62L75 80L30 92Z" fill="#ffd23a"/>` + arrow('M260 80H370') + cap(470, 80, b.boost) + jet(140, 235, '#4a90d2', 0, 1.1) + arrow('M200 235C330 240 330 150 215 160') + cap(470, 215, b.brake) + T(470, 265, 'FREIO', 16) + T(470, 130, 'TURBO', 16)],
+  ['Golpe: no alto, vira cortada', b => court + jet(195, 80, '#4a90d2', 22, 1.2) + ball(268, 108, 24) + `<path d="M250 62l10 18 6-22 4 24 18-14-10 22" stroke="#f2c14b" stroke-width="5" fill="none"/>` + arrow('M292 122L435 252') + cap(90, 195, b.dash) + T(90, 245, 'GOLPE', 16)],
+  ['O anel mostra onde a bola vai cair', () => court + ball(205, 50) + arrow('M205 85V225', '#fff', '4 12') + ring(205, 280) + jet(85, 225, '#4a90d2', -28) + arrow('M125 208L170 185') + T(85, 305, 'fique atrás', 18, '#f2c14b')],
+  ['Até 3 toques por lado', b => court + jet(70, 215, '#4a90d2', -25, .8) + ball(120, 170, 15) + jet(170, 140, '#4a90d2', -35, .8) + ball(215, 90, 15) + arrow('M235 80Q330 30 420 150', '#fff', '4 12') + ball(432, 165, 15) + T(75, 165, '1', 34, '#f2c14b') + T(165, 90, '2', 34, '#f2c14b') + T(255, 55, '3', 34, '#f2c14b') + cap(480, 60, b.cam) + T(480, 110, 'CÂMERA', 16)]
 ];
 let page = 0;
 function slide(step_) {
@@ -966,12 +1058,14 @@ function slide(step_) {
   const [title, art] = SLIDES[page];
   $('slidetitle').textContent = title;
   $('art').innerHTML = `<svg viewBox="0 0 600 320" role="img" aria-label="${title}"><defs><marker id="tip" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="3.4" markerHeight="3.4" orient="auto"><path d="M0 0L10 5L0 10Z" fill="context-stroke"/></marker></defs>${art(binds[0])}</svg>`;
-  $('dots').textContent = SLIDES.map((_, i) => (i === page ? '●' : '○')).join(' ');
+  $('dots').replaceChildren(...SLIDES.map((_, i) => tag('i', i === page ? 'on' : '')));
 }
 
 const click = (id, fn) => $(id).onclick = () => { $(id).blur(); fn(); };
 for (const e of ['pointerdown', 'keydown']) addEventListener(e, initAudio, true);
-addEventListener('click', e => { if (e.target.tagName === 'BUTTON') beep(660, 0.07, 'triangle', 0.12); });
+addEventListener('click', e => { if (e.target.closest?.('button')) beep(660, 0.07, 'triangle', 0.12); });
+let hovered = null;
+addEventListener('pointerover', e => { const b = e.target.closest?.('button,.opt'); if (b && b !== hovered) beep(1500, 0.025, 'sine', 0.035); hovered = b; });
 for (const id of ['replays', 'play', 'private', 'bot', 'online', 'custom', 'tutorial', 'options']) click('go-' + id, () => screen(id));
 for (const n of [1, 2, 3]) click('mm' + n, () => findMatch(n));
 click('qcancel', leave);
@@ -1007,6 +1101,11 @@ click('swap', () => { if (hostConn) hostConn.send({ k: 'team' }); else if (canJo
 click('quit', leave);
 click('leave', () => { leave(); screen('private'); });
 click('resume', () => { $('pause').hidden = true; lockMouse(); });
+$('copiar').onclick = async () => {
+  const label = $('copiar').lastElementChild;
+  try { await navigator.clipboard.writeText(code); label.textContent = 'Copiado'; } catch { getSelection().selectAllChildren($('code')); label.textContent = 'Use Ctrl+C'; }
+  setTimeout(() => label.textContent = 'Copiar', 1800);
+};
 $('ctrl').value = ctrl; $('camsel').value = camOn[0] ? '1' : '0'; $('sens').value = sens;
 $('ctrl').onchange = () => { ctrl = $('ctrl').value; store.set('ctrl', ctrl); $('ctrl').blur(); };
 $('camsel').onchange = () => { camOn[0] = $('camsel').value === '1'; store.set('cam', $('camsel').value); $('camsel').blur(); };
@@ -1030,7 +1129,10 @@ for (const k of ['b', 'o']) {
   const sel = $(k + 'map');
   for (const id of MAP_IDS) sel.add(new Option(MAPS[id].name, id));
   sel.value = store.get('map', 'random'); if (!sel.value) sel.value = 'random';
-  sel.onchange = () => { store.set('map', sel.value); $(k === 'b' ? 'omap' : 'bmap').value = sel.value; };
+  sel.onchange = () => { store.set('map', sel.value); $(k === 'b' ? 'omap' : 'bmap').value = sel.value;
+    // o mapa escolhido aparece na hora atrás do menu
+    if (sel.value !== 'random' && mode === 'menu') setup(makeGame({ size: 2, diff: 1, target: 99, map: sel.value }), []);
+  };
 }
 click('reset', () => { binds = DEFAULTS.map(d => ({ ...d })); saveBinds(); drawBinds(); });
 for (const k of ['master', 'sfx', 'music', 'engine']) {
@@ -1044,6 +1146,131 @@ $('inv').checked = invert;
 $('inv').onchange = () => { invert = $('inv').checked; store.set('inv', invert ? '1' : '0'); };
 $('name').value = store.get('name', '');
 
+/* ---------- opções: abas, vídeo e tela ---------- */
+let optShown = 'video';
+function optTab(id) {
+  optShown = id; capture = null; txt($('ajuda'), '');
+  for (const t of ['video', 'audio', 'pilotar']) { $('op-' + t).hidden = t !== id; $('ot-' + t).classList.toggle('main', t === id); }
+  if (id === 'video') drawVideo(); if (id === 'pilotar') drawBinds();
+  document.querySelectorAll('#options input[type=range]').forEach(fillRange);
+}
+for (const t of ['video', 'audio', 'pilotar']) $('ot-' + t).onclick = () => optTab(t);
+const LEVELS = { auto: ['Automático', 'Escolhe a qualidade pelo seu PC e baixa sozinho se o jogo ficar lento.'], baixo: ['Baixo', 'O mais leve: para PC sem placa de vídeo.'], medio: ['Médio', 'Equilíbrio entre beleza e velocidade.'], alto: ['Alto', 'Sombras e brilho das luzes, para PC com placa de vídeo.'], ultra: ['Ultra', 'Tudo no máximo, com imagem mais nítida. Pede uma placa de vídeo boa.'], manual: ['Personalizado', 'Suas escolhas abaixo.'] };
+const VHELP = {
+  resolucao: 'Nitidez da imagem. É o que mais pesa: se o jogo travar, baixe esta primeiro.', sombras: 'Sombras dos aviões e do cenário no chão.', brilho: 'Luz suave em volta do que brilha, como o turbo.',
+  bordas: 'Tira o serrilhado das bordas.', cenario: 'Quantidade de detalhes em volta da quadra.', plateia: 'Público nas arquibancadas.', particulas: 'Faíscas dos golpes e rastro dos aviões.', fps: 'Limitar deixa o PC mais frio e silencioso.'
+};
+for (const k of ['auto', ...Object.keys(NIVEIS), 'manual']) {
+  const b = tag('button', '', LEVELS[k][0]); b.id = 'vn-' + k; b.dataset.ajuda = LEVELS[k][1]; $('niveis').append(b);
+  b.onclick = () => { cfgVideo.nivel(k); drawVideo(); };
+}
+for (const [k, label, values] of OPCOES) {
+  const sel = tag('select', ''), name = tag('label', '', label), row = tag('div', 'opt', name, tag('span', 'sel', sel));
+  sel.id = name.htmlFor = 'vo-' + k; row.dataset.ajuda = VHELP[k] || '';
+  values.forEach(([v, text]) => sel.add(new Option(text, v)));
+  sel.onchange = () => { cfgVideo.mudar(k, +sel.value); drawVideo(); };
+  $('vopts').append(row);
+}
+function drawVideo() {
+  for (const k in LEVELS) $('vn-' + k).classList.toggle('main', cfgVideo.modo === k);
+  $('vn-manual').hidden = cfgVideo.modo !== 'manual';
+  const now = cfgVideo.atual;
+  // no automático a resolução pode estar entre dois valores da lista: mostra o mais próximo
+  for (const [k, , values] of OPCOES) $('vo-' + k).value = values.reduce((a, b) => Math.abs(b[0] - now[k]) < Math.abs(a[0] - now[k]) ? b : a)[0];
+}
+for (const ev of ['pointerover', 'focusin']) $('options').addEventListener(ev, e => { const h = e.target.closest('[data-ajuda]'); txt($('ajuda'), h ? h.dataset.ajuda : ''); });
+$('cheia').onchange = async () => {
+  try {
+    if ($('cheia').checked) { await document.documentElement.requestFullscreen(); await navigator.keyboard?.lock?.(['Escape']); } // assim o Esc abre a pausa em vez de sair da tela cheia
+    else await document.exitFullscreen();
+  } catch { }
+  $('cheia').checked = !!document.fullscreenElement;
+};
+document.addEventListener('fullscreenchange', () => { $('cheia').checked = !!document.fullscreenElement; });
+$('verfps').checked = showFps; $('fps').hidden = !showFps;
+$('verfps').onchange = () => { showFps = $('verfps').checked; store.set('verfps', showFps ? '1' : '0'); $('fps').hidden = !showFps; fpsN = 0; fpsAt = performance.now(); };
+
+/* ---------- controles visuais: setas nas listas e preenchimento das barras ---------- */
+function fillRange(el) {
+  const v = (el.value - el.min) / (el.max - el.min || 1) * 100 + '%';
+  if (el.__v === v) return;
+  el.__v = v; el.style.setProperty('--v', v);
+  const out = el.nextElementSibling; if (out?.tagName === 'OUTPUT') out.textContent = el.value;
+}
+addEventListener('input', e => { if (e.target.type === 'range') fillRange(e.target); });
+function cycle(sel, dir) {
+  sel.selectedIndex = (sel.selectedIndex + dir + sel.length) % sel.length;
+  sel.dispatchEvent(new Event('change', { bubbles: true }));
+}
+document.querySelectorAll('.sel').forEach(box => {
+  const sel = box.firstElementChild, arrow_ = (dir, icon, name) => {
+    const b = tag('button', ''); b.innerHTML = `<svg class="i"><use href="#i-${icon}"/></svg>`; b.tabIndex = -1; b.setAttribute('aria-label', name);
+    b.onclick = () => { b.blur(); cycle(sel, dir); }; return b;
+  };
+  sel.before(arrow_(-1, 'volta', 'Anterior')); sel.after(arrow_(1, 'vai', 'Próximo'));
+});
+
+/* ---------- menus pelo teclado e pelo controle ---------- */
+let byKeys = false; // só marca o item escolhido quando a pessoa não está usando o mouse
+addEventListener('pointerdown', () => { byKeys = false; }, true);
+const topScreen = () => ['end', 'pause', 'lobby', 'menu'].map($).find(e => !e.hidden);
+const options_ = root => [...root.querySelectorAll('button,select,input,#replaybar *')].filter(e => !e.disabled && e.tabIndex >= 0 && e.offsetParent !== null && e.id !== 'name');
+function focusFirst() {
+  if (!byKeys) return;
+  const root = topScreen(); if (!root || playing()) return;
+  const all = options_(root); (all.find(e => !e.closest('.head') && !e.closest('#tocando') && !e.closest('#queue')) || all[0])?.focus();
+}
+/** vai para o item mais próximo naquela direção */
+function moveFocus(dx, dy) {
+  const root = topScreen(); if (!root) return;
+  byKeys = true;
+  const cur = document.activeElement, all = options_(root);
+  if (!root.contains(cur) || cur === document.body) { focusFirst(); return; }
+  if (dx && cur.tagName === 'SELECT') { cycle(cur, dx); return; }
+  if (dx && cur.type === 'range') { cur.value = +cur.value + dx * (cur.max - cur.min) / 20; for (const t of ['input', 'change']) cur.dispatchEvent(new Event(t, { bubbles: true })); return; }
+  const a = cur.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2;
+  const col = cur.closest('.duas>div'); // para cima e para baixo não pula de coluna
+  let best = null, score = Infinity;
+  for (const e of all) {
+    if (e === cur) continue;
+    const b = e.getBoundingClientRect(), x = b.left + b.width / 2 - ax, y = b.top + b.height / 2 - ay, ahead = dx ? x * dx : y * dy;
+    // distância de lado conta só o que falta para os dois se alinharem
+    const off = dx ? Math.max(0, Math.abs(y) - (a.height + b.height) / 2) : Math.max(0, Math.abs(x) - (a.width + b.width) / 2);
+    if (ahead < 4) continue;
+    const d = ahead + off * (dx ? 3 : 0.15) + Math.abs(dx ? y : x) * 0.05 + (dy && e.closest('.duas>div') !== col ? 400 : 0);
+    if (d < score) { score = d; best = e; }
+  }
+  if (best) { best.focus(); best.scrollIntoView({ block: 'nearest' }); beep(1500, 0.025, 'sine', 0.035); }
+}
+addEventListener('keydown', e => {
+  if (capture || playing() || mode === 'replay' || e.defaultPrevented) return;
+  const d = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.code];
+  if (e.code === 'Enter') byKeys = true;
+  if (!d || (d[0] && (e.target.type === 'text' || !$('tutorial').hidden))) return; // no tutorial as setas dos lados trocam de página
+  e.preventDefault(); moveFocus(...d);
+});
+let padHeld = '', padAt = 0;
+setInterval(() => { // controle: direcional ou alavanca anda, A escolhe, B volta, Start pausa
+  let pad; try { pad = [...(navigator.getGamepads?.() || [])].find(Boolean); } catch { }
+  if (!pad || document.hidden) return;
+  const b = n => pad.buttons[n]?.pressed, ax = pad.axes[0] || 0, ay = pad.axes[1] || 0, menu = !playing() && mode !== 'replay';
+  const act = b(9) ? 'start' : !menu ? '' : b(0) ? 'a' : b(1) ? 'b' : b(12) || ay < -0.6 ? 'up' : b(13) || ay > 0.6 ? 'down' : b(14) || ax < -0.6 ? 'left' : b(15) || ax > 0.6 ? 'right' : '';
+  const now = performance.now(), again_ = act === padHeld;
+  if (!act || (again_ && (now < padAt || /^(a|b|start)$/.test(act)))) { padHeld = act; return; }
+  padHeld = act; padAt = now + (again_ ? 130 : 380); byKeys = true;
+  if (act === 'start') { if (mode !== 'menu' && mode !== 'lobby') escape(); }
+  else if (act === 'a') { const el = document.activeElement; if (topScreen()?.contains(el)) { if (el.tagName === 'SELECT') cycle(el, 1); else el.click(); } else focusFirst(); }
+  else if (act === 'b') escape();
+  else moveFocus(...{ up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[act]);
+}, 40);
+
+/* ---------- garagem: arrastar gira o avião ---------- */
+$('menu').addEventListener('pointerdown', e => {
+  if (e.target !== $('menu') || $('custom').hidden) return;
+  const move = m => { spin += m.movementX * 0.01; }, stop = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', stop); };
+  addEventListener('pointermove', move); addEventListener('pointerup', stop);
+});
+
 // na página publicada a conexão direta entre jogadores é bloqueada: esconde o online
 if (window.claude) { $('netbox').hidden = true; $('noonline').hidden = false; $('go-play').hidden = true; }
 drawProfile();
@@ -1051,3 +1278,7 @@ aplicarVideo(cfgVideo.atual);
 leave();
 window.__avolei = { get game() { return game; }, get mode() { return mode; }, music, video: cfgVideo, info: renderer.info, scene, set foto(f) { foto = f; } };
 requestAnimationFrame(frame);
+// a abertura sai quando as letras e o primeiro quadro estão prontos
+Promise.race([Promise.all(['italic 800', '600'].map(f => document.fonts.load(f + ' 20px "Barlow Condensed"'))), new Promise(r => setTimeout(r, 1500))]).catch(() => { }).then(() => requestAnimationFrame(() => requestAnimationFrame(() => {
+  $('abertura').classList.add('fim'); setTimeout(() => $('abertura').remove(), 600);
+})));

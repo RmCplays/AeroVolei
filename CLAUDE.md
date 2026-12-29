@@ -27,6 +27,7 @@ Site: https://rmcplays.github.io/AeroVolei/ (GitHub Pages, publica sozinho a cad
 
 ### Menu
 - Inspirado no Rocket League: avião do jogador, personalizado, no centro; opções à esquerda.
+- Acabamento de estúdio grande (pedido em 29/12/2026), sem comprometer o desempenho. Letras Barlow, fundo grafite, destaque amarelo; azul e laranja só para os times. Placas inclinadas, sem caixas arredondadas.
 
 ## Comandos
 
@@ -50,6 +51,7 @@ Se a sessão só puder enviar para outro branch, abrir um pull request e avisar 
 - `src/sim.js`: física, regras e bots, sem gráficos. Usado pelo jogo, pelo anfitrião online e pelos testes.
 - `src/main.js`: cena, som, controles, câmera, nomes, replay, rede, fila, menus.
 - `src/page.html`: HTML e CSS; o build coloca o JS em `/*JS*/`.
+- `src/fontes/`: letras do jogo (licença OFL), embutidas no `index.html` pelo build.
 - `src/skins.js`: aviões, cabines, cores. `src/liveries.js`: 44 pinturas. `src/sculpt.js`: formas orgânicas.
 - `src/maps.js`: 10 mapas. `src/court.js`: bola e rede. `src/studio.js`: render dos modelos para imagens, fora do jogo.
 - `src/musica.js`: tocador da trilha (fila aleatória, nome e barra no menu). `src/musicas.js`: lista das faixas. `musicas/`: os MP3 e `CREDITOS.md` com a origem de cada um.
@@ -70,6 +72,9 @@ Se a sessão só puder enviar para outro branch, abrir um pull request e avisar 
 
 ## Cuidados já aprendidos
 
+- Interface: medidas em `rem` (tudo cresce com a tela), animação só com `transform` e `opacity`, sem `backdrop-filter`. O que é atualizado a cada quadro passa por `txt()` ou só escreve se mudou: reescrever valor igual, até `hidden`, faz o navegador recalcular a tela.
+- A classe de `#choices` é o nome da aba (`paint`, `turbo`...): não usar esses nomes para outra coisa no CSS.
+- Todo menu precisa funcionar com mouse, teclado e controle (`moveFocus` em `main.js`).
 - O laço roda no `requestAnimationFrame`; Worker e timer são reserva, porque alguns navegadores os bloqueiam sem avisar.
 - `getGamepads`, `localStorage` e `requestPointerLock` podem lançar erro: manter em try/catch.
 - Com o mouse preso, o Esc só solta o mouse; quem abre a pausa é o `pointerlockchange`.

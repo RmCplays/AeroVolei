@@ -7,7 +7,7 @@ import { launch, peerServer, open, info, until, finish, solo, room, wait, OUT, P
 import { makeGame, step } from '../src/sim.js';
 import { MUSICAS } from '../src/musicas.js';
 
-const br = await launch(), query = peerServer(9170), tests = [];
+const br = await launch(), query = peerServer(9170 + process.pid % 700), tests = [];
 const test = (name, fn) => tests.push([name, fn]);
 const started = async p => ['play', 'point'].includes((await info(p)).state);
 const move = (p, x, y) => p.evaluate(([x, y]) => dispatchEvent(new MouseEvent('mousemove', { movementX: x, movementY: y })), [x, y]);
@@ -44,7 +44,7 @@ test('partida começa mesmo com o Worker bloqueado ou mudo', async () => {
 });
 test('mouse: o avião vira até a mira e o Esc pausa', async () => {
   const p = await open(br, { w: 1280, h: 720 });
-  await p.click('#go-options'); await p.selectOption('#ctrl', 'mouse'); await p.click('#options .back');
+  await p.click('#go-options'); await p.click('#ot-pilotar'); await p.selectOption('#ctrl', 'mouse'); await p.click('#options .back');
   await solo(p); await until('partida começar', () => started(p));
   const pos = id => p.evaluate(id => { const s = document.querySelector(id).style; return [parseFloat(s.left), parseFloat(s.top)]; }, id);
   await move(p, 200, -60);
@@ -53,7 +53,7 @@ test('mouse: o avião vira até a mira e o Esc pausa', async () => {
   return [p];
 });
 test('opções: remapear tecla troca de lugar com a ação que já usava', async () => {
-  const p = await open(br); await p.click('#go-options');
+  const p = await open(br); await p.click('#go-options'); await p.click('#ot-pilotar');
   await p.click('#bind-up'); await p.keyboard.press('KeyS');
   assert.equal(await p.textContent('#bind-up'), 'S'); assert.equal(await p.textContent('#bind-down'), 'W'); return [p];
 });
@@ -61,24 +61,52 @@ test('música: toca, mostra nome e barra, não repete e respeita o volume', asyn
   const dir = path.join(path.dirname(PAGE), 'musicas');
   assert.deepEqual(fs.readdirSync(dir).filter(f => f.endsWith('.mp3')).sort(), MUSICAS.map(m => m[0] + '.mp3').sort(), 'lista e arquivos iguais');
   const p = await open(br, { w: 1280, h: 720 }), el = k => p.evaluate(k => window.__avolei.music.el[k], k), now = () => p.evaluate(() => window.__avolei.music.now);
-  await p.click('#go-options'); await until('tocar', async () => await el('currentTime') > 0.5);
+  await p.click('#go-private'); await until('tocar', async () => await el('currentTime') > 0.5);
   assert.equal(await p.textContent('#mtitulo'), (await now())[1]); assert.equal(await p.textContent('#mautor'), (await now())[2]);
   await p.click('#mbarra', { position: { x: 100, y: 6 } });
   await until('barra acompanhar', async () => { const w = parseFloat(await p.evaluate(() => document.querySelector('#mbarra i').style.width)); return w > 40 && w < 65; });
   assert.match(await p.textContent('#mtempo'), /^\d+:\d\d \/ \d+:\d\d$/);
+  await p.click('#private .back'); await p.click('#go-options'); await p.click('#ot-audio');
   await p.fill('#vmaster', '50'); await p.fill('#vmusic', '50'); assert.equal(await el('volume'), 0.25);
   await p.keyboard.press('KeyM'); assert.equal(await el('volume'), 0); await p.keyboard.press('KeyM');
   const heard = [(await now())[0]]; // no fim de cada faixa entra outra, sem repetir até acabar a lista
   for (let i = 1; i < MUSICAS.length; i++) { await p.evaluate(() => window.__avolei.music.el.dispatchEvent(new Event('ended'))); heard.push((await now())[0]); }
   assert.equal(new Set(heard).size, MUSICAS.length);
-  await p.click('#mprox'); assert.notEqual((await now())[0], heard.at(-1)); await until('seguir tocando', async () => await el('currentTime') > 0.3);
-  await p.click('#options .back'); await solo(p); await until('partida começar', () => started(p));
+  await p.click('#options .back'); await p.click('#mprox'); assert.notEqual((await now())[0], heard.at(-1)); await until('seguir tocando', async () => await el('currentTime') > 0.3);
+  await solo(p); await until('partida começar', () => started(p));
   assert.equal(await p.isVisible('#tocando'), false); assert.equal(await el('paused'), false); return [p];
 });
 test('música: faixa que não carrega não trava o jogo', async () => {
   const lone = path.join(OUT, 'sem-musica.html'); fs.copyFileSync(PAGE, lone); // fora da pasta do jogo não existe musicas/
   const p = await open(br, { file: lone }); await solo(p); await until('partida começar', () => started(p));
   assert.equal(await p.evaluate(() => document.querySelector('#tocando').hidden), true); return [p];
+});
+test('vídeo: nível pronto, opção avulsa e o que foi escolhido fica salvo', async () => {
+  const p = await open(br, { w: 1280, h: 720 }), sel = async id => (await p.locator('#niveis .main').getAttribute('id')) === 'vn-' + id;
+  await p.click('#go-options'); assert.ok(await sel('auto'));
+  await p.click('#vn-baixo'); assert.ok(await sel('baixo')); assert.equal(await p.inputValue('#vo-sombras'), '0');
+  await p.locator('#vopts .opt', { hasText: 'Sombras' }).getByLabel('Próximo').click();
+  assert.equal(await p.inputValue('#vo-sombras'), '1'); assert.ok(await sel('manual'));
+  await p.selectOption('#vo-fps', '60'); await p.check('#verfps'); await until('contador de quadros', async () => /^\d+ FPS$/.test(await p.textContent('#fps')));
+  await p.reload(); await wait(1200); await p.click('#go-options');
+  assert.ok(await sel('manual')); assert.equal(await p.inputValue('#vo-sombras'), '1'); assert.equal(await p.inputValue('#vo-fps'), '60'); assert.ok(await p.isVisible('#fps')); return [p];
+});
+test('menus só com o teclado: do início até a partida, pausa e volta', async () => {
+  const p = await open(br, { w: 1280, h: 720 }), key = async (...ks) => { for (const k of ks) { await p.keyboard.press(k); await wait(80); } }, on = () => p.evaluate(() => document.activeElement.id);
+  await key('ArrowDown'); assert.equal(await on(), 'go-play'); await key('ArrowDown', 'Enter'); assert.equal(await on(), 'go-bot');
+  await key('Enter'); assert.equal(await on(), 'bmap'); await key('ArrowDown', 'ArrowRight'); assert.equal(await p.inputValue('#bsize'), '3');
+  await key('ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown'); assert.equal(await on(), 'solo'); await key('Enter');
+  await until('partida começar', () => started(p)); assert.equal((await info(p)).size, 3);
+  await p.evaluate(() => document.exitPointerLock()); await until('pausa', () => p.isVisible('#pause')); await wait(400);
+  await key('ArrowDown', 'ArrowDown', 'Enter'); assert.equal(await on(), 'ot-video'); await key('Escape'); assert.ok(await p.isVisible('#pause'));
+  return [p];
+});
+test('menus com o controle: direcional, A, B e Start', async () => {
+  const p = await open(br, { w: 1280, h: 720, init: () => { window.__b = -1; navigator.getGamepads = () => [{ axes: [0, 0], buttons: Array.from({ length: 16 }, (_, i) => ({ pressed: i === window.__b })) }]; } });
+  const press = async n => { await p.evaluate(n => window.__b = n, n); await wait(120); await p.evaluate(() => window.__b = -1); await wait(120); }, on = () => p.evaluate(() => document.activeElement.id);
+  await press(13); await press(13); assert.equal(await on(), 'go-private'); await press(0); assert.equal(await on(), 'go-bot');
+  await press(1); assert.ok(await p.isVisible('#home')); await solo(p); await until('partida começar', () => started(p));
+  await press(9); assert.ok(await p.isVisible('#pause')); await press(9); assert.equal(await p.isVisible('#pause'), false); return [p];
 });
 test('garagem: todas as opções de todas as abas funcionam', async () => {
   const p = await open(br, { w: 1280, h: 720 }); await p.click('#go-custom');
