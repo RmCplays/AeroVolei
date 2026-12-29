@@ -52,6 +52,7 @@ Se a sessão só puder enviar para outro branch, abrir um pull request e avisar 
 - `src/page.html`: HTML e CSS; o build coloca o JS em `/*JS*/`.
 - `src/skins.js`: aviões, cabines, cores. `src/liveries.js`: 44 pinturas. `src/sculpt.js`: formas orgânicas.
 - `src/maps.js`: 10 mapas. `src/court.js`: bola e rede. `src/studio.js`: render dos modelos para imagens, fora do jogo.
+- `src/musica.js`: tocador da trilha (fila aleatória, nome e barra no menu). `src/musicas.js`: lista das faixas. `musicas/`: os MP3 e `CREDITOS.md` com a origem de cada um.
 - `docs/imagens/`: imagens do jogo guardadas a pedido do RmC, não apagar. O `README.md` de lá separa o visual atual do histórico recusado.
 - `tests/`: `lib.mjs` (apoio), `run.mjs` (testes), `shots.mjs` (imagens).
 
@@ -62,6 +63,7 @@ Se a sessão só puder enviar para outro branch, abrir um pull request e avisar 
 - **Online:** PeerJS, ponto a ponto. O anfitrião roda a simulação e manda o estado 30 vezes por segundo; os outros mandam comandos. `?server=host:porta` usa outro servidor PeerJS.
 - Mudou o formato das mensagens? Troque `PREFIX` em `main.js`, para versões incompatíveis não se encontrarem.
 - **Fila:** sem servidor próprio. Quem chega primeiro ocupa um endereço fixo (`fila-1`, `fila-2`, `fila-3`), abre uma sala e passa o código a quem chega. Com 2 pessoas começa; no 2v2 e 3v3 espera 15 s e completa com bots.
+- **Música:** 30 eletrônicas CC0, sem repetir até tocar todas; o navegador só deixa começar após o primeiro clique ou tecla. Só entram faixas cuja licença permita redistribuir num jogo público: muita "no copyright" do YouTube só vale para vídeos. Para somar uma: MP3 160 kbps em cerca de -13 LUFS, linha em `musicas.js` e em `CREDITOS.md`. O teste confere se lista e pasta batem.
 - **Pontos:** salvos só no navegador (`localStorage`), portanto adulteráveis.
 - **Pinturas:** desenhadas em vista de cima e de lado e projetadas no avião. As duas vistas se encontram na fuselagem, então faixas precisam bater em z nas duas. Padrões contínuos usam `both()`.
 - **Replay:** 20 quadros por segundo em JSON (`.aeroreplay`). O arquivo pode vir de estranhos: `parseReplay` valida tudo. Mudou o formato? Suba `v` e mantenha a leitura do antigo.
@@ -78,4 +80,4 @@ Se a sessão só puder enviar para outro branch, abrir um pull request e avisar 
 
 - Online e fila só foram testados em servidor local, nunca pela internet. Em redes que bloqueiam conexão direta pode falhar (não há servidor TURN próprio).
 - A sensação do mouse foi testada só com movimentos simulados; depende do retorno do RmC.
-- O som nunca foi ouvido. O vídeo de replay sai sem som.
+- O som nunca foi ouvido: as músicas foram escolhidas por medição de ritmo, energia e estilo, e dependem do gosto do RmC. O vídeo de replay sai sem som.

@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { launch, peerServer, open, info, until, finish, solo, room, wait, OUT, PAGE } from './lib.mjs';
 import { makeGame, step } from '../src/sim.js';
+import { MUSICAS } from '../src/musicas.js';
 
 const br = await launch(), query = peerServer(9170), tests = [];
 const test = (name, fn) => tests.push([name, fn]);
@@ -55,6 +56,29 @@ test('opções: remapear tecla troca de lugar com a ação que já usava', async
   const p = await open(br); await p.click('#go-options');
   await p.click('#bind-up'); await p.keyboard.press('KeyS');
   assert.equal(await p.textContent('#bind-up'), 'S'); assert.equal(await p.textContent('#bind-down'), 'W'); return [p];
+});
+test('música: toca, mostra nome e barra, não repete e respeita o volume', async () => {
+  const dir = path.join(path.dirname(PAGE), 'musicas');
+  assert.deepEqual(fs.readdirSync(dir).filter(f => f.endsWith('.mp3')).sort(), MUSICAS.map(m => m[0] + '.mp3').sort(), 'lista e arquivos iguais');
+  const p = await open(br, { w: 1280, h: 720 }), el = k => p.evaluate(k => window.__avolei.music.el[k], k), now = () => p.evaluate(() => window.__avolei.music.now);
+  await p.click('#go-options'); await until('tocar', async () => await el('currentTime') > 0.5);
+  assert.equal(await p.textContent('#mtitulo'), (await now())[1]); assert.equal(await p.textContent('#mautor'), (await now())[2]);
+  await p.click('#mbarra', { position: { x: 100, y: 6 } });
+  await until('barra acompanhar', async () => { const w = parseFloat(await p.evaluate(() => document.querySelector('#mbarra i').style.width)); return w > 40 && w < 65; });
+  assert.match(await p.textContent('#mtempo'), /^\d+:\d\d \/ \d+:\d\d$/);
+  await p.fill('#vmaster', '50'); await p.fill('#vmusic', '50'); assert.equal(await el('volume'), 0.25);
+  await p.keyboard.press('KeyM'); assert.equal(await el('volume'), 0); await p.keyboard.press('KeyM');
+  const heard = [(await now())[0]]; // no fim de cada faixa entra outra, sem repetir até acabar a lista
+  for (let i = 1; i < MUSICAS.length; i++) { await p.evaluate(() => window.__avolei.music.el.dispatchEvent(new Event('ended'))); heard.push((await now())[0]); }
+  assert.equal(new Set(heard).size, MUSICAS.length);
+  await p.click('#mprox'); assert.notEqual((await now())[0], heard.at(-1)); await until('seguir tocando', async () => await el('currentTime') > 0.3);
+  await p.click('#options .back'); await solo(p); await until('partida começar', () => started(p));
+  assert.equal(await p.isVisible('#tocando'), false); assert.equal(await el('paused'), false); return [p];
+});
+test('música: faixa que não carrega não trava o jogo', async () => {
+  const lone = path.join(OUT, 'sem-musica.html'); fs.copyFileSync(PAGE, lone); // fora da pasta do jogo não existe musicas/
+  const p = await open(br, { file: lone }); await solo(p); await until('partida começar', () => started(p));
+  assert.equal(await p.evaluate(() => document.querySelector('#tocando').hidden), true); return [p];
 });
 test('garagem: todas as opções de todas as abas funcionam', async () => {
   const p = await open(br, { w: 1280, h: 720 }); await p.click('#go-custom');

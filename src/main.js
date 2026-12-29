@@ -5,6 +5,7 @@ import { TEAM, COLORS, DECALS, COCKPITS, DEFAULT_SKIN, cleanSkin, decalCanvas, p
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { buildBall, buildNet } from './court.js';
 import { MAPS, MAP_IDS, pickMap, setMap, updateMap } from './maps.js';
+import { makePlayer } from './musica.js';
 
 const $ = id => document.getElementById(id);
 const store = { get(k, d) { try { return localStorage.getItem('avolei.' + k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('avolei.' + k, v); } catch { } } };
@@ -62,23 +63,26 @@ function burst(x, y, z, color, n) {
 /* ---------- som ---------- */
 const audio = { master: +store.get('vmaster', 80), sfx: +store.get('vsfx', 80), music: +store.get('vmusic', 40), engine: +store.get('vengine', 30) };
 let actx, gains, engine, muted = store.get('mute', '0') === '1';
+const music = makePlayer(store);
 function applyVolume() {
+  music.volume(muted ? 0 : audio.master / 100 * audio.music / 100);
   if (!actx) return;
   gains.master.gain.value = muted ? 0 : audio.master / 100;
-  for (const k of ['sfx', 'music']) gains[k].gain.value = audio[k] / 100;
+  gains.sfx.gain.value = audio.sfx / 100;
 }
+applyVolume();
 function initAudio() {
+  music.start();
   if (actx) { actx.resume(); return; }
   try { actx = new AudioContext(); } catch { return; }
-  gains = { master: actx.createGain(), sfx: actx.createGain(), music: actx.createGain(), engine: actx.createGain() };
+  gains = { master: actx.createGain(), sfx: actx.createGain(), engine: actx.createGain() };
   gains.master.connect(actx.destination);
-  for (const k of ['sfx', 'music', 'engine']) gains[k].connect(gains.master);
+  for (const k of ['sfx', 'engine']) gains[k].connect(gains.master);
   const o = actx.createOscillator(), f = actx.createBiquadFilter();
   o.type = 'sawtooth'; o.frequency.value = 60; f.type = 'lowpass'; f.frequency.value = 300;
   o.connect(f).connect(gains.engine); o.start(); engine = o;
   gains.engine.gain.value = 0;
   applyVolume();
-  setInterval(music, 100);
 }
 function note(freq, at, dur, type, vol, out, slide = 0) {
   const o = actx.createOscillator(), g = actx.createGain();
@@ -88,19 +92,6 @@ function note(freq, at, dur, type, vol, out, slide = 0) {
   o.connect(g).connect(out); o.start(at); o.stop(at + dur);
 }
 function beep(freq, dur, type = 'sine', vol = 0.15, slide = 0) { if (actx) note(freq, actx.currentTime, dur, type, vol, gains.sfx, slide); }
-// música: baixo e arpejo sobre quatro acordes
-const CHORDS = [[110, 220, 261.6, 329.6], [87.3, 174.6, 220, 261.6], [130.8, 261.6, 329.6, 392], [98, 196, 246.9, 293.7]];
-let beat = 0, nextAt = 0;
-function music() {
-  if (!actx || actx.state !== 'running') return;
-  if (nextAt < actx.currentTime) nextAt = actx.currentTime + 0.05;
-  while (nextAt < actx.currentTime + 0.3) {
-    const c = CHORDS[(beat >> 3) % 4];
-    if (beat % 2 === 0) note(c[0], nextAt, 0.28, 'triangle', 0.22, gains.music);
-    note(c[1 + [0, 1, 2, 1][beat % 4]] * 2, nextAt, 0.16, 'square', 0.035, gains.music);
-    beat++; nextAt += 0.2;
-  }
-}
 function fx(e) {
   if (rec && mode !== 'replay' && mode !== 'menu') rec.events.push([rec.frames.length, EVENTS.indexOf(e.e), r1(e.x || 0), r1(e.y || 0), r1(e.z || 0), e.team ? 1 : 0]);
   if (e.e === 'hit') { beep(420, 0.12, 'triangle', 0.25, -200); burst(e.x, e.y, e.z, TEAM[e.team], 8); }
@@ -992,7 +983,7 @@ function slide(step_) {
 }
 
 const click = (id, fn) => $(id).onclick = () => { $(id).blur(); fn(); };
-addEventListener('pointerdown', initAudio, true);
+for (const e of ['pointerdown', 'keydown']) addEventListener(e, initAudio, true);
 addEventListener('click', e => { if (e.target.tagName === 'BUTTON') beep(660, 0.07, 'triangle', 0.12); });
 for (const id of ['replays', 'play', 'private', 'bot', 'online', 'custom', 'tutorial', 'options']) click('go-' + id, () => screen(id));
 for (const n of [1, 2, 3]) click('mm' + n, () => findMatch(n));
@@ -1070,5 +1061,5 @@ $('name').value = store.get('name', '');
 if (window.claude) { $('netbox').hidden = true; $('noonline').hidden = false; $('go-play').hidden = true; }
 drawProfile();
 leave();
-window.__avolei = { get game() { return game; }, get mode() { return mode; } };
+window.__avolei = { get game() { return game; }, get mode() { return mode; }, music };
 requestAnimationFrame(frame);

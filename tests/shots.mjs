@@ -6,7 +6,7 @@ import { build } from 'esbuild';
 import { launch, open, solo, wait, OUT, ROOT } from './lib.mjs';
 const what = process.argv[2] || 'menus', br = await launch(), file = n => path.join(OUT, n + '.png');
 if (what === 'menus') {
-  const p = await open(br, { w: 1280, h: 720, name: 'Piloto' }); await p.screenshot({ path: file('menu') });
+  const p = await open(br, { w: 1280, h: 720, name: 'Piloto' }); await p.mouse.click(1000, 300); await wait(2500); await p.screenshot({ path: file('menu') });
   for (const id of ['play', 'private', 'custom', 'replays', 'tutorial', 'options']) { await p.click('#go-' + id); await wait(500); await p.screenshot({ path: file('menu-' + id) }); await p.click(`#${id} .back`); }
 } else if (what === 'mapas') {
   const p = await open(br, { w: 1280, h: 720 });

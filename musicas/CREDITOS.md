@@ -1,0 +1,38 @@
+# Trilha sonora
+
+Todas as faixas estão em domínio público pela licença [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/deed.pt_BR): podem ser usadas, alteradas e redistribuídas, sem pagar nem dar crédito. Os autores aparecem aqui e no jogo por respeito.
+
+Publicadas pelos autores no OpenGameArt e baixadas da cópia CC0 mantida em github.com/zuujis-cc0 (arquivos conferidos pelo SHA-256 do original). No jogo elas tiveram o volume igualado, silêncios das pontas cortados e, nas muito longas, o final encurtado para 4:50.
+
+| Arquivo | Música | Autor | Página do autor | Cópia usada | SHA-256 do original |
+| --- | --- | --- | --- | --- | --- |
+| the-casino.mp3 | The Casino | tricksntraps | [T & T Free Cyberpunk Pack 2](https://opengameart.org/content/t-t-free-cyberpunk-pack-2) | [the_casino_120bpm.ogg](https://github.com/zuujis-cc0/opengameart-music-60) | `91c4108fb9a75981` |
+| jumping-cyborg.mp3 | Jumping Cyborg | tricksntraps | [T & T Free Cyberpunk Pack 2](https://opengameart.org/content/t-t-free-cyberpunk-pack-2) | [jumping_cyborg_110bpm.ogg](https://github.com/zuujis-cc0/opengameart-music-60) | `7d768754fc82f5b4` |
+| currents.mp3 | Currents | tricksntraps | [T & T Free Cyberpunk Pack](https://opengameart.org/content/t-t-free-cyberpunk-pack) | [Currents.ogg](https://github.com/zuujis-cc0/opengameart-music-66) | `1b1a488f4144b82f` |
+| test-subject.mp3 | Test Subject | tricksntraps | [T & T Free Cyberpunk Pack](https://opengameart.org/content/t-t-free-cyberpunk-pack) | [Test Subject_0.ogg](https://github.com/zuujis-cc0/opengameart-music-66) | `a6335b385feb4f63` |
+| new-factory.mp3 | New Factory | tricksntraps | [T & T Free Cyberpunk Pack 2](https://opengameart.org/content/t-t-free-cyberpunk-pack-2) | [new_factory_129bpm_0.ogg](https://github.com/zuujis-cc0/opengameart-music-60) | `3365dd3d25697a54` |
+| extended.mp3 | Extended | tricksntraps | [Free Rhythm Game Music Pack 2](https://opengameart.org/content/free-rhythm-game-music-pack-2) | [5_extended.wav](https://github.com/zuujis-cc0/opengameart-music-49) | `e71d83f5dba01876` |
+| drama.mp3 | Drama | tricksntraps | [Free Rhythm Game Music Pack 2](https://opengameart.org/content/free-rhythm-game-music-pack-2) | [2_drama.wav](https://github.com/zuujis-cc0/opengameart-music-49) | `f48e8a9222556e5d` |
+| ripped-apart.mp3 | Ripped Apart | tricksntraps | [Free Rhythm Game Music Pack 2](https://opengameart.org/content/free-rhythm-game-music-pack-2) | [8_ripped_apart.wav](https://github.com/zuujis-cc0/opengameart-music-49) | `cb99224897c22ff6` |
+| system-overload.mp3 | System Overload | tricksntraps | [T & T Free Cyberpunk Pack 2](https://opengameart.org/content/t-t-free-cyberpunk-pack-2) | [system_overload_154bpm.ogg](https://github.com/zuujis-cc0/opengameart-music-60) | `2f83c4638b058b67` |
+| tribal-chaos.mp3 | Tribal Chaos | tricksntraps | [T & T Free Cyberpunk Pack](https://opengameart.org/content/t-t-free-cyberpunk-pack) | [Tribal Chaos.ogg](https://github.com/zuujis-cc0/opengameart-music-66) | `43eb97a83f47ba78` |
+| lost-utopia.mp3 | Lost Utopia | tricksntraps | [Free Rhythm Game Music Pack 1](https://opengameart.org/content/free-rhythm-game-music-pack-1) | [7_lost_utopia.wav](https://github.com/zuujis-cc0/opengameart-music-49) | `013c84557e8ed146` |
+| ai-fight.mp3 | AI Fight | tricksntraps | [T & T Free Cyberpunk Pack 2](https://opengameart.org/content/t-t-free-cyberpunk-pack-2) | [ai_fight_120bpm.ogg](https://github.com/zuujis-cc0/opengameart-music-60) | `c2023138579f6fb9` |
+| stomper.mp3 | Stomper | tricksntraps | [Free Rhythm Game Music Pack 2](https://opengameart.org/content/free-rhythm-game-music-pack-2) | [1_stomper.wav](https://github.com/zuujis-cc0/opengameart-music-49) | `60994665d76e6f6c` |
+| psychic.mp3 | Psychic | tricksntraps | [Free Rhythm Game Music Pack 1](https://opengameart.org/content/free-rhythm-game-music-pack-1) | [10_psychic.wav](https://github.com/zuujis-cc0/opengameart-music-49) | `65d4c44511bb4841` |
+| logic-or-emotions.mp3 | Logic or Emotions | tricksntraps | [Free Rhythm Game Music Pack 2](https://opengameart.org/content/free-rhythm-game-music-pack-2) | [4_logic_or_emotions.wav](https://github.com/zuujis-cc0/opengameart-music-49) | `dfede3941c5591f0` |
+| sky-trance.mp3 | Sky Trance | MintoDog | [Sky Trance](https://opengameart.org/content/sky-trance) | [sky_trance_bpm140_0.ogg](https://github.com/zuujis-cc0/opengameart-music-41) | `2694b53f73e81636` |
+| ocean-trance.mp3 | Ocean Trance | MintoDog | [Ocean Trance](https://opengameart.org/content/ocean-trance) | [ocean_trance_bpm140_0.ogg](https://github.com/zuujis-cc0/opengameart-music-38) | `19807b2f3ffb8722` |
+| trance-city.mp3 | Trance City | MintoDog | [Trance City](https://opengameart.org/content/trance-city) | [trance_city_bpm130.mp3](https://github.com/zuujis-cc0/opengameart-music-25) | `19895bafe1c506e3` |
+| a-bit-ravey.mp3 | Things Got a Bit Ravey | Spring Spring | [Things Got a Bit Ravey in Wuffly Land Tonight](https://opengameart.org/content/things-got-a-bit-ravey-in-wuffly-land-tonight) | [things_got_a_bit_ravey_in_wuffly_land_tonight_0.ogg](https://github.com/zuujis-cc0/opengameart-music-55) | `05a8d689beda3d6c` |
+| dawn-of-hope.mp3 | Dawn of Hope | Centurion_of_war | [Dawn of Hope(Techno)](https://opengameart.org/content/dawn-of-hopetechno) | [techno_dawn_prog_v4_0.ogg](https://github.com/zuujis-cc0/opengameart-music-48) | `87badc6650828412` |
+| feylon-reactor.mp3 | Feylon Reactor | jomusic | [a_new_day_in_the_workshop ( Electronic / IDM album )](https://opengameart.org/content/anewdayintheworkshop-electronic-idm-album) | [03-feylon_reactor.ogg](https://github.com/zuujis-cc0/opengameart-music-11) | `98a6beab59c98a23` |
+| heavy-edm.mp3 | Heavy EDM | LowSociety | [Heavy edm](https://opengameart.org/content/heavy-edm) | [heavy.ogg](https://github.com/zuujis-cc0/opengameart-music-35) | `cbc0be632e7c318f` |
+| twisted-edm.mp3 | Twisted EDM | LowSociety | [Twisted edm](https://opengameart.org/content/twisted-edm) | [twisted_0.ogg](https://github.com/zuujis-cc0/opengameart-music-45) | `551e7bb39ce40f5d` |
+| city-on-speed.mp3 | City on Speed | section31 | [City on Speed](https://opengameart.org/content/city-on-speed) | [S31-City on Speed.ogg](https://github.com/zuujis-cc0/opengameart-music-77) | `2c8a7aecd83801da` |
+| high-alert.mp3 | High Alert | section31 | [High Alert](https://opengameart.org/content/high-alert) | [S31-High Alert.ogg](https://github.com/zuujis-cc0/opengameart-music-77) | `8e07e7454c216acb` |
+| happy-dance.mp3 | Happy Dance | HoliznaCC0 | [Happy Pop Electronic (Collection)](https://opengameart.org/content/happy-pop-electronic-collection) | [06 HoliznaCC0 - Happy Dance.mp3](https://github.com/zuujis-cc0/opengameart-music-18) | `75d7247e6025a9a0` |
+| party-sector.mp3 | Party Sector | Joth | [Party Sector](https://opengameart.org/content/party-sector) | [Party Sector.mp3](https://github.com/zuujis-cc0/opengameart-music-78) | `77e1ad0bd0a7c562` |
+| vengeance.mp3 | Vengeance | Of Far Different Nature | [Vengeance Electro](https://opengameart.org/content/vengeance-electro) | [Of Far Different Nature - Vengeance Electro (CC0).mp3](https://github.com/zuujis-cc0/opengameart-music-67) | `3fd48ced40163f7e` |
+| neural-malfunction.mp3 | Neural Malfunction | vitalezzz | [Neural Malfunction](https://opengameart.org/content/neural-malfunction) | [neural_malfunction_0.mp3](https://github.com/zuujis-cc0/opengameart-music-21) | `b83fef3eb7041b05` |
+| espelhar.mp3 | Espelhar | Fupi | [Espelhar - LOUD Melodic EDM](https://opengameart.org/content/espelhar-loud-melodic-edm) | [espelhar_0.ogg](https://github.com/zuujis-cc0/opengameart-music-48) | `e4fc8337e4f8deb9` |
