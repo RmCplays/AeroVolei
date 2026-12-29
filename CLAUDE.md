@@ -52,6 +52,7 @@ Se a sessão só puder enviar para outro branch, abrir um pull request e avisar 
 - `src/page.html`: HTML e CSS; o build coloca o JS em `/*JS*/`.
 - `src/skins.js`: aviões, cabines, cores. `src/liveries.js`: 44 pinturas. `src/sculpt.js`: formas orgânicas.
 - `src/maps.js`: 10 mapas. `src/court.js`: bola e rede. `src/studio.js`: render dos modelos para imagens, fora do jogo.
+- `docs/imagens/`: imagens do jogo guardadas a pedido do RmC, não apagar. O `README.md` de lá separa o visual atual do histórico recusado.
 - `tests/`: `lib.mjs` (apoio), `run.mjs` (testes), `shots.mjs` (imagens).
 
 `window.__avolei` expõe `game` e `mode` para os testes.
