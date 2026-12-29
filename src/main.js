@@ -123,7 +123,7 @@ let binds = loadBinds(), capture = null, bindPlayer = 0;
 const saveBinds = () => store.set('binds', JSON.stringify(binds));
 const NAMES = { Space: 'Espaço', ShiftLeft: 'Shift esq.', ShiftRight: 'Shift dir.', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Enter: 'Enter', Period: '.', Comma: ',', Slash: '/', Semicolon: ';', Quote: "'", BracketLeft: '[', BracketRight: ']', Minus: '-', Equal: '=', Tab: 'Tab', CapsLock: 'Caps', Backspace: 'Apagar', Mouse0: 'Clique esq.', Mouse1: 'Botão do meio', Mouse2: 'Clique dir.' };
 const keyName = c => NAMES[c] || c.replace(/^Key|^Digit/, '').replace('Numpad', 'Num ');
-const keys = new Set(), pressed = new Set(), camOn = [true, true];
+const keys = new Set(), pressed = new Set(), camOn = [store.get('cam', '1') === '1', true];
 let invert = store.get('inv', '0') === '1';
 const playing = () => (mode === 'local' || mode === 'host' || mode === 'client') && $('pause').hidden && $('menu').hidden;
 function setBind(code) {
@@ -138,7 +138,11 @@ function setBind(code) {
 }
 function onKey(code) {
   pressed.add(code); keys.add(code);
-  binds.forEach((b, i) => { if (b.cam === code) camOn[i] = !camOn[i]; });
+  binds.forEach((b, i) => { if (b.cam === code) toggleCam(i); });
+}
+function toggleCam(i) {
+  camOn[i] = !camOn[i];
+  if (i === 0) { store.set('cam', camOn[0] ? '1' : '0'); $('camsel').value = camOn[0] ? '1' : '0'; aim.x = aim.y = 0; }
 }
 addEventListener('keydown', e => {
   if (capture) {
@@ -158,7 +162,13 @@ addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
 addEventListener('mousedown', e => {
   if (capture) { e.preventDefault(); e.stopPropagation(); setBind('Mouse' + e.button); return; }
-  if (e.target === $('c') && playing()) onKey('Mouse' + e.button);
+  if (e.target !== $('c') || !playing()) return;
+  if (mouseMode()) {
+    if (e.button === 1) e.preventDefault();
+    if (!locked() && game.state !== 'over') { lockMouse(); return; } // o primeiro clique só prende o mouse
+    if (e.button === 1 && !Object.values(binds[0]).includes('Mouse1')) toggleCam(0);
+  }
+  onKey('Mouse' + e.button);
 }, true);
 addEventListener('mouseup', e => keys.delete('Mouse' + e.button));
 addEventListener('contextmenu', e => e.preventDefault());
@@ -182,7 +192,67 @@ function readInput(idx, solo) {
     const d = btn(2) || btn(5); if (d && !padPrev[idx]) i.dash = true; padPrev[idx] = d;
   }
   if (invert) i.climb = -i.climb;
+  if (idx === 0 && mouseMode() && game && playing()) {
+    const m = mouseSteer();
+    i.turn = i.turn || m.turn; i.climb = i.climb || m.climb; // teclado e controle continuam valendo por cima
+    i.boost = i.boost || down('Mouse2'); i.dash = i.dash || pressed.has('Mouse0');
+  }
   return i;
+}
+
+/* ---------- mouse (estilo simulador de combate): o mouse aponta, o avião segue a mira ----------
+   Câmera na bola: a mira anda pela tela. Câmera livre: o mouse gira a câmera e o avião vai para onde ela olha. */
+let ctrl = store.get('ctrl', 'keys'), sens = +store.get('sens', 100), unlockedAt = 0;
+const aim = { x: 0, y: 0, yaw: 0, pitch: 0 };
+const mouseMode = () => ctrl === 'mouse';
+const locked = () => document.pointerLockElement === $('c');
+function lockMouse() {
+  if (!mouseMode() || locked()) return;
+  try { $('c').requestPointerLock()?.catch?.(() => { }); } catch { } // sem gesto do jogador o navegador recusa: aí é só clicar
+}
+function freeLock() { if (document.pointerLockElement) document.exitPointerLock(); }
+function resetAim(p) { aim.x = aim.y = aim.pitch = 0; aim.yaw = p.yaw; }
+document.addEventListener('pointerlockchange', () => {
+  // com o mouse preso, o Esc só solta o mouse: abre o menu de pausa junto
+  if (!locked() && mouseMode() && playing() && game.state !== 'over') { unlockedAt = performance.now(); $('pause').hidden = false; keys.clear(); }
+});
+addEventListener('mousemove', e => {
+  if (!locked() || !playing()) return;
+  const s = sens / 100;
+  if (camOn[0]) {
+    aim.x = Math.max(-0.95, Math.min(0.95, aim.x + e.movementX * s * 2 * cams.length / innerWidth));
+    aim.y = Math.max(-0.95, Math.min(0.95, aim.y - e.movementY * s * 2 / innerHeight * (invert ? -1 : 1)));
+  } else {
+    aim.yaw -= e.movementX * s * 0.0025;
+    aim.pitch = Math.max(-1.15, Math.min(1.15, aim.pitch - e.movementY * s * 0.0025 * (invert ? -1 : 1)));
+  }
+});
+const ray = new THREE.Vector3(), goal = new THREE.Vector3();
+/** transforma a mira em comandos de curva e subida para o avião */
+function mouseSteer() {
+  const p = game.planes[mine[0]], cam = cams[0];
+  let yaw = aim.yaw, pitch = aim.pitch;
+  if (camOn[0]) {
+    ray.set(aim.x, aim.y, 0.5).unproject(cam).sub(cam.position).normalize();
+    goal.copy(cam.position).addScaledVector(ray, Math.max(20, cam.position.distanceTo(ballMesh.position)));
+    const dx = goal.x - p.x, dy = goal.y - p.y, dz = goal.z - p.z;
+    yaw = Math.atan2(dx, dz); pitch = Math.atan2(dy, Math.hypot(dx, dz));
+    aim.yaw = yaw; aim.pitch = Math.max(-1.15, Math.min(1.15, pitch)); // ao soltar a câmera, continua de onde estava
+  }
+  const err = Math.atan2(Math.sin(yaw - p.yaw), Math.cos(yaw - p.yaw));
+  return { turn: Math.max(-1, Math.min(1, -err * 3)), climb: Math.max(-1, Math.min(1, pitch / 1.15)) };
+}
+const marker = new THREE.Vector3();
+function drawAim() {
+  const on = mouseMode() && playing() && game.state !== 'over';
+  $('aim').hidden = $('nose').hidden = !on;
+  if (!on) return;
+  const cam = cams[0], w = innerWidth / cams.length, p = game.planes[mine[0]], pos = meshes[mine[0]].g.position;
+  cam.updateMatrixWorld();
+  const place = (el, x, y) => { el.style.left = (x + 1) / 2 * w + 'px'; el.style.top = (1 - y) / 2 * innerHeight + 'px'; };
+  const project = (el, f) => { marker.set(pos.x + f.x * 24, pos.y + f.y * 24, pos.z + f.z * 24).project(cam); el.hidden = marker.z > 1; place(el, marker.x, marker.y); };
+  project($('nose'), forward(p));
+  if (camOn[0]) place($('aim'), aim.x, aim.y); else project($('aim'), forward(aim));
 }
 
 /* ---------- partida ---------- */
@@ -208,6 +278,7 @@ function setup(g, myIds) {
   $('p2name').hidden = $('boost2').hidden = myIds.length < 2;
   keys.clear(); pressed.clear();
   resize();
+  if (myIds.length) { resetAim(g.planes[myIds[0]]); lockMouse(); }
 }
 function show(id) { for (const s of ['menu', 'lobby']) $(s).hidden = s !== id; $('pause').hidden = true; $('hud').hidden = id !== null; capture = null; }
 function startLocal(two) {
@@ -234,6 +305,7 @@ function peerOpts() { // ?server=host:porta permite usar um servidor PeerJS pró
 const PREFIX = 'avolei-v1-';
 function netError(text) { leave(); screen('online'); $('err').textContent = text; }
 function leave() {
+  freeLock();
   const p = peer; peer = null; conns = []; hostConn = null; lobby = []; netInputs = {};
   p?.destroy();
   mode = 'menu'; show('menu'); screen('home');
@@ -247,6 +319,7 @@ function drawLobby(list, code, host) {
 }
 let code = '';
 function roster() { return [{ name: netName + ' (anfitrião)', team: lobby.hostTeam }, ...conns.map(c => ({ name: c.pname, team: c.team }))]; }
+const canJoin = team => roster().filter(x => x.team === team).length < 3;
 function syncLobby() {
   const list = roster();
   drawLobby(list, code, true);
@@ -270,7 +343,7 @@ function hostRoom() {
         c.team = n[1] <= n[0] ? 1 : 0;
         conns.push(c); syncLobby();
       }
-      if (d.k === 'team' && mode === 'lobby') { c.team = c.team ? 0 : 1; syncLobby(); }
+      if (d.k === 'team' && mode === 'lobby' && canJoin(1 - c.team)) { c.team = 1 - c.team; syncLobby(); }
       if (d.k === 'in' && c.pid !== undefined) {
         const prev = netInputs[c.pid], i = d.i || {};
         netInputs[c.pid] = { turn: +i.turn || 0, climb: +i.climb || 0, boost: !!i.boost, brake: !!i.brake, dash: !!i.dash || !!prev?.dash };
@@ -283,7 +356,7 @@ function drop_(c) {
   if (!conns.includes(c)) return;
   conns = conns.filter(x => x !== c);
   if (mode === 'lobby') syncLobby();
-  else if (game && c.pid !== undefined) { game.planes[c.pid].human = null; delete netInputs[c.pid]; } // vira bot
+  else if (game?.planes[c.pid]) { game.planes[c.pid].human = null; delete netInputs[c.pid]; } // vira bot
   c.close();
 }
 let lastSnap = 0;
@@ -310,13 +383,22 @@ function joinRoom() {
   });
 }
 function startOnline() {
-  const o = opts('o'), list = roster();
-  o.size = Math.max(o.size, ...[0, 1].map(t => list.filter(x => x.team === t).length));
-  const g = makeGame(o), used = [0, 0];
-  const seat = team => g.planes.find(p => p.team === team && p.slot === used[team]++);
-  const me = seat(lobby.hostTeam); me.human = 'host'; me.skin = mySkin(0);
-  conns.forEach(c => { const p = seat(c.team); p.human = c.pname; p.skin = c.skin; c.pid = p.id; });
-  netInputs = {}; mode = 'host'; show(null); setup(g, [me.id]);
+  if (mode !== 'lobby') return;
+  conns.filter(c => !c.open).forEach(drop_); // quem caiu na sala de espera não ocupa vaga
+  const o = opts('o');
+  const humans = [{ c: null, team: lobby.hostTeam ? 1 : 0, name: 'host', skin: mySkin(0) },
+    ...conns.map(c => ({ c, team: c.team ? 1 : 0, name: c.pname || 'Piloto', skin: c.skin }))];
+  o.size = Math.max(+o.size || 2, ...[0, 1].map(t => humans.filter(h => h.team === t).length));
+  const g = makeGame(o);
+  let myId = 0;
+  for (const h of humans) {
+    // nunca fica sem avião: se o time estiver cheio, senta em qualquer vaga livre
+    const p = g.planes.find(p => p.team === h.team && !p.human) || g.planes.find(p => !p.human);
+    if (!p) continue;
+    p.human = h.name; p.skin = h.skin;
+    if (h.c) h.c.pid = p.id; else myId = p.id;
+  }
+  netInputs = {}; mode = 'host'; show(null); setup(g, [myId]);
   conns.forEach(c => { c.seen = performance.now(); c.send({ k: 'start', g, you: c.pid }); });
 }
 const r2 = v => Math.round(v * 100) / 100;
@@ -383,6 +465,7 @@ try {
 
 /* ---------- desenho ---------- */
 const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
+let lastState = '';
 let preview = null;
 function showPreview() {
   if (preview) { scene.remove(preview.g); disposeObject(preview.g); }
@@ -452,26 +535,38 @@ function frame(now) {
       const p = g.planes[mine[i]], pos = meshes[mine[i]].g.position;
       const look = tmp2;
       const ballCam = camOn[i];
-      if (ballCam) look.copy(bp).sub(pos); else { const f = forward(p); look.set(f.x, f.y, f.z); }
+      const freeAim = !ballCam && i === 0 && mouseMode();
+      if (ballCam) look.copy(bp).sub(pos); else { const f = forward(freeAim ? aim : p); look.set(f.x, f.y, f.z); }
       look.y = ballCam ? look.y : look.y * 0.5;
       if (ballCam) look.z += sideOf(p.team) * 5; // evita a câmera girar quando a bola está bem em cima
       const flatLen = Math.hypot(look.x, look.z) || 1;
       // câmera atrás do avião, alinhada com a bola (ou com o nariz)
       tmp.set(pos.x - look.x / flatLen * 13, pos.y + 5.5, pos.z - look.z / flatLen * 13);
       tmp.y = Math.max(2.5, tmp.y - (ballCam ? Math.max(0, look.y) * 0.25 : look.y * 5));
+      const f = freeAim && forward(aim);
+      // câmera livre no mouse: olha exatamente para onde a mira aponta, para ela ficar no centro da tela
+      if (f) tmp.set(pos.x - f.x * 13, Math.max(2.5, pos.y - f.y * 13 + 4), pos.z - f.z * 13);
       cam.position.lerp(tmp, 1 - Math.exp(-dt * 9));
       const near = 8 - cam.position.distanceTo(bp); // a bola não pode tapar a tela
       if (near > 0) cam.position.addScaledVector(tmp.copy(cam.position).sub(bp).normalize(), near);
       if (ballCam) look.copy(bp).lerp(pos, 0.4); else look.set(pos.x + look.x * 10, pos.y + look.y * 10 + 1, pos.z + look.z * 10);
+      if (f) look.set(cam.position.x + f.x * 40, cam.position.y + f.y * 40 - 1.5, cam.position.z + f.z * 40);
       cam.lookAt(look);
     }
     renderer.setViewport(i * w, 0, w, innerHeight); renderer.setScissor(i * w, 0, w, innerHeight);
     renderer.render(scene, cam);
   });
+  drawAim();
   hud(g);
 }
-function steerHint() { return `${camOn[0] ? 'Câmera na bola' : 'Câmera no avião'} (${keyName(binds[0].cam)}) · Esc menu`; }
+function steerHint() {
+  if (mouseMode()) return !locked() ? 'Clique na tela para controlar com o mouse' : `${camOn[0] ? 'Câmera na bola' : 'Câmera livre'} (${keyName(binds[0].cam)} ou botão do meio) · Clique: golpe · Botão direito: turbo · Esc menu`;
+  return `${camOn[0] ? 'Câmera na bola' : 'Câmera no avião'} (${keyName(binds[0].cam)}) · Esc menu`;
+}
 function hud(g) {
+  if (g.state === 'countdown' && lastState !== 'countdown' && mine.length) resetAim(g.planes[mine[0]]);
+  if (g.state === 'over' && locked()) freeLock();
+  lastState = g.state;
   if (engine) {
     const p = mode !== 'menu' && mode !== 'lobby' && g.state !== 'over' && $('pause').hidden && g.planes[mine[0]];
     gains.engine.gain.value = p ? audio.engine / 1500 : 0;
@@ -505,6 +600,7 @@ function back() {
   screen('home');
 }
 function escape() {
+  if (performance.now() - unlockedAt < 300) return;
   if (mode === 'menu') { if (!$('menu').hidden && $('home').hidden) back(); return; }
   if (mode === 'lobby') return;
   if (optionsFromPause) { back(); return; }
@@ -591,10 +687,14 @@ click('duo', () => startLocal(true));
 click('host', () => { if (!peer) hostRoom(); });
 click('join', () => { if (!peer) joinRoom(); });
 click('start', startOnline);
-click('swap', () => { if (hostConn) hostConn.send({ k: 'team' }); else { lobby.hostTeam = lobby.hostTeam ? 0 : 1; syncLobby(); } });
+click('swap', () => { if (hostConn) hostConn.send({ k: 'team' }); else if (canJoin(1 - lobby.hostTeam)) { lobby.hostTeam = 1 - lobby.hostTeam; syncLobby(); } });
 click('quit', leave);
 click('leave', () => { leave(); screen('online'); });
-click('resume', () => $('pause').hidden = true);
+click('resume', () => { $('pause').hidden = true; lockMouse(); });
+$('ctrl').value = ctrl; $('camsel').value = camOn[0] ? '1' : '0'; $('sens').value = sens;
+$('ctrl').onchange = () => { ctrl = $('ctrl').value; store.set('ctrl', ctrl); $('ctrl').blur(); };
+$('camsel').onchange = () => { camOn[0] = $('camsel').value === '1'; store.set('cam', $('camsel').value); $('camsel').blur(); };
+$('sens').oninput = () => { sens = +$('sens').value; store.set('sens', sens); };
 click('popt', () => { optionsFromPause = true; $('pause').hidden = true; $('menu').hidden = false; screen('options'); });
 click('prev', () => slide(-1));
 click('next', () => slide(1));

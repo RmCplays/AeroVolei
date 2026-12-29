@@ -53,6 +53,7 @@ label.chk{margin:10px 0}
 #autor{text-align:center;font-size:12px;letter-spacing:1px;color:#fff;opacity:.35;margin-top:2px}
 #choices.decal button{background:#4a5884}
 @media(max-height:760px){.screen.side .box{padding:12px 18px}.screen.side h1{font-size:28px}.side .head{margin:6px 0 8px}.side #choices{max-height:30vh}.side #tabs{margin-top:6px}}
+#aim,#nose{position:absolute;transform:translate(-50%,-50%);border-radius:50%}#aim{width:26px;height:26px;border:2px solid #fff;box-shadow:0 0 4px #000}#nose{width:8px;height:8px;background:#ffe14a;box-shadow:0 0 3px #000}
 </style>
 </head>
 <body>
@@ -60,10 +61,10 @@ label.chk{margin:10px 0}
 <div id="hud" hidden>
   <div id="p2name" hidden></div>
   <div id="score"><div id="s0">0</div><div id="s1">0</div></div>
-  <div id="touch"></div><div id="big"></div><div id="small"></div><div id="cam"></div>
+  <div id="aim" hidden></div><div id="nose" hidden></div><div id="touch"></div><div id="big"></div><div id="small"></div><div id="cam"></div>
   <div class="bar" id="boost1"><i></i></div><div class="bar" id="boost2" hidden><i></i></div>
 </div>
-<div class="screen" id="menu"><div id="versao">v0.1.7</div><div class="box">
+<div class="screen" id="menu"><div id="versao">v0.1.8</div><div class="box">
   <h1><span>AERO</span> <b>VÔLEI</b></h1>
   <div id="home" class="list">
     <button class="main big" id="go-bot">CONTRA BOT</button>
@@ -124,6 +125,13 @@ label.chk{margin:10px 0}
       <span>Motor do avião</span><input type="range" id="vengine" min="0" max="100">
     </div>
     <label class="chk"><input type="checkbox" id="mute"> Silenciar tudo (tecla M)</label>
+    <h3>Mouse (jogador 1)</h3>
+    <div class="grid">
+      <label>Pilotar com<select id="ctrl"><option value="keys">Teclado / controle</option><option value="mouse">Mouse</option></select></label>
+      <label>Câmera<select id="camsel"><option value="1">Travada na bola</option><option value="0">Livre</option></select></label>
+      <label>Sensibilidade<input type="range" id="sens" min="30" max="250"></label>
+    </div>
+    <p class="keys">No mouse, o avião voa para onde a mira aponta. Clique esquerdo: golpe. Direito: turbo. Meio: troca a câmera.</p>
     <h3>Controles</h3>
     <div class="row"><button id="kp0">Jogador 1</button><button id="kp1">Jogador 2</button></div>
     <p class="keys">Clique num botão e aperte a nova tecla ou botão do mouse. Esc cancela.</p>
@@ -136,12 +144,12 @@ label.chk{margin:10px 0}
   <h3>Código da sala: envie aos amigos</h3><div id="code"></div>
   <ul id="players"></ul>
   <div class="row"><button id="swap">Trocar de time</button><button class="main" id="start">Começar partida</button><span id="wait">Esperando o anfitrião começar…</span><button id="leave">Sair</button></div>
-  <p class="keys">Vagas sem jogador são preenchidas por bots. O anfitrião deve manter a janela do jogo aberta.</p>
+  <p class="keys">Vagas sem jogador são preenchidas por bots. Máximo de 3 por time. O anfitrião deve manter a janela do jogo aberta.</p>
 </div></div>
 <div class="screen" id="pause" hidden><div class="box">
   <h3>Menu</h3><div class="row"><button class="main" id="resume">Continuar</button><button id="popt">Opções</button><button id="quit">Sair da partida</button></div>
 </div></div>
-<script>addEventListener('error',e=>{const d=document.createElement('div');d.textContent='Erro no jogo: '+e.message;d.style.cssText='position:fixed;left:8px;top:8px;right:8px;z-index:9;background:#a22;padding:8px;border-radius:8px';if(!window.__err){window.__err=1;document.body.append(d)}});</script>
+<script>addEventListener('error',e=>{const d=document.createElement('div');d.textContent='Erro no jogo ('+(document.getElementById('versao')||{}).textContent+', posição '+e.lineno+':'+e.colno+'): '+e.message+' — clique para fechar';d.onclick=()=>{d.remove();window.__err=0};d.style.cssText='position:fixed;left:8px;top:8px;right:8px;z-index:9;background:#a22;padding:8px;border-radius:8px';if(!window.__err){window.__err=1;document.body.append(d)}});</script>
 <script>/*JS*/</script>
 </body>
 </html>
