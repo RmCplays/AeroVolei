@@ -1,0 +1,80 @@
+# Aero Vôlei
+
+"Rocket League" de aviões que jogam vôlei, para PC, no navegador: contra bots, tela dividida ou online.
+Site: https://rmcplays.github.io/AeroVolei/ (GitHub Pages, publica sozinho a cada push na `main`).
+
+## Regras do dono (RmC)
+
+- Responder em português do Brasil, direto e sem jargão. Ele joga e testa, não lê código.
+- **Versão:** aparece no canto inferior direito do menu (`#versao` em `src/page.html`). Cada publicação que muda o jogo sobe um número no fim (0.1.10 → 0.1.11), até segunda ordem. Mudança só de testes ou documentação não sobe versão.
+- **Publicar direto na `main`**, sem pedir aprovação. Quando não for para publicar, ele avisa.
+- Pediu imagens para aprovar quando os modelos e pinturas foram refeitos; depois liberou publicar direto. Numa reforma visual grande, vale mostrar imagens.
+- "By RmC" discreto abaixo da última opção do menu.
+- Objetivo: jogo todo funcional e competitivo.
+
+### Visual
+- Modelos polidos, nunca formas geométricas coladas. Cores pouco saturadas.
+- Adesivos são pinturas do avião inteiro, como os decals do Rocket League; nada de adesivo redondo no meio da asa. O nariz segue a pintura do avião.
+- Cabine: cúpula pequena (tamanho do aquário), sem faixa ou armação, só a cabeça do piloto aparece.
+- Pilotos com animação sutil (piscar, balançar pouco, bolhas), sem pesar nem poluir a tela.
+- Tutorial com mais imagem do que texto.
+
+### Controles e câmera
+- O mouse **nunca** gira a câmera. Ela fica na bola ou para a frente, atrás do avião, como no Rocket League.
+- Cursor escondido e preso durante a partida, para não fechar o jogo sem querer.
+- No modo mouse, ele aponta uma direção e o avião vira até ela (ideia do War Thunder).
+- Nomes pequenos sobre os aviões, sem atrapalhar.
+
+### Menu
+- Inspirado no Rocket League: avião do jogador, personalizado, no centro; opções à esquerda.
+
+## Comandos
+
+```
+npm install
+npm run build                 # gera index.html a partir de src/
+npm test                      # gera e roda os testes (uns 4 min)
+npm test -- fila              # só os testes com "fila" no nome
+npm run shots -- menus        # imagens em tests/out/ (menus | mapas | pinturas)
+```
+
+O `index.html` é gerado e **vai no commit**: é ele que o site serve. Nunca editar à mão.
+
+Para publicar: subir a versão, `npm test`, commit com `index.html`, `git push origin HEAD:main` e conferir o deploy com
+`gh api repos/RmCplays/AeroVolei/actions/runs --jq '.workflow_runs[0]|[.status,.conclusion,.head_sha[0:7]]'`.
+Se ele vir a versão antiga, é cache: Ctrl+F5.
+Se a sessão só puder enviar para outro branch, abrir um pull request e avisar o RmC que o site só muda depois do merge na `main`.
+
+## Arquivos
+
+- `src/sim.js`: física, regras e bots, sem gráficos. Usado pelo jogo, pelo anfitrião online e pelos testes.
+- `src/main.js`: cena, som, controles, câmera, nomes, replay, rede, fila, menus.
+- `src/page.html`: HTML e CSS; o build coloca o JS em `/*JS*/`.
+- `src/skins.js`: aviões, cabines, cores. `src/liveries.js`: 44 pinturas. `src/sculpt.js`: formas orgânicas.
+- `src/maps.js`: 10 mapas. `src/court.js`: bola e rede. `src/studio.js`: render dos modelos para imagens, fora do jogo.
+- `tests/`: `lib.mjs` (apoio), `run.mjs` (testes), `shots.mjs` (imagens).
+
+`window.__avolei` expõe `game` e `mode` para os testes.
+
+## Como funciona
+
+- **Online:** PeerJS, ponto a ponto. O anfitrião roda a simulação e manda o estado 30 vezes por segundo; os outros mandam comandos. `?server=host:porta` usa outro servidor PeerJS.
+- Mudou o formato das mensagens? Troque `PREFIX` em `main.js`, para versões incompatíveis não se encontrarem.
+- **Fila:** sem servidor próprio. Quem chega primeiro ocupa um endereço fixo (`fila-1`, `fila-2`, `fila-3`), abre uma sala e passa o código a quem chega. Com 2 pessoas começa; no 2v2 e 3v3 espera 15 s e completa com bots.
+- **Pontos:** salvos só no navegador (`localStorage`), portanto adulteráveis.
+- **Pinturas:** desenhadas em vista de cima e de lado e projetadas no avião. As duas vistas se encontram na fuselagem, então faixas precisam bater em z nas duas. Padrões contínuos usam `both()`.
+- **Replay:** 20 quadros por segundo em JSON (`.aeroreplay`). O arquivo pode vir de estranhos: `parseReplay` valida tudo. Mudou o formato? Suba `v` e mantenha a leitura do antigo.
+
+## Cuidados já aprendidos
+
+- O laço roda no `requestAnimationFrame`; Worker e timer são reserva, porque alguns navegadores os bloqueiam sem avisar.
+- `getGamepads`, `localStorage` e `requestPointerLock` podem lançar erro: manter em try/catch.
+- Com o mouse preso, o Esc só solta o mouse; quem abre a pausa é o `pointerlockchange`.
+- Faces da fuselagem viradas do avesso deixam o avião "transparente" no meio.
+- Os testes rodam sem placa de vídeo: lentidão ali não mede o jogo, e uma página atrás de outra acumula memória. Fechar páginas e evitar mais de 3 abertas.
+
+## Ainda não verificado
+
+- Online e fila só foram testados em servidor local, nunca pela internet. Em redes que bloqueiam conexão direta pode falhar (não há servidor TURN próprio).
+- A sensação do mouse foi testada só com movimentos simulados; depende do retorno do RmC.
+- O som nunca foi ouvido. O vídeo de replay sai sem som.

@@ -1,0 +1,113 @@
+// npm test            roda tudo
+// npm test -- fila    roda só os testes com "fila" no nome
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { launch, peerServer, open, info, until, finish, solo, room, wait, OUT, PAGE } from './lib.mjs';
+import { makeGame, step } from '../src/sim.js';
+
+const br = await launch(), query = peerServer(9170), tests = [];
+const test = (name, fn) => tests.push([name, fn]);
+const started = async p => ['play', 'point'].includes((await info(p)).state);
+const move = (p, x, y) => p.evaluate(([x, y]) => dispatchEvent(new MouseEvent('mousemove', { movementX: x, movementY: y })), [x, y]);
+
+test('simulação: bots terminam partidas em todos os níveis', async () => {
+  for (const diff of [0, 1, 2]) for (const size of [1, 2, 3]) {
+    const g = makeGame({ size, diff, target: 5 });
+    for (let i = 0; i < 60 * 60 * 30 && g.state !== 'over'; i++) { step(g, 1 / 60, {}); g.events.length = 0; }
+    assert.equal(g.state, 'over', `nível ${diff}, ${size}x${size}`);
+  }
+});
+test('solo: começa, esconde o cursor, termina e joga de novo', async () => {
+  const p = await open(br, { name: 'Ana' });
+  await solo(p); await until('partida começar', () => started(p));
+  assert.equal(await p.evaluate(() => getComputedStyle(document.body).cursor), 'none');
+  assert.equal(await p.evaluate(() => document.pointerLockElement?.id), 'c');
+  await finish(p); await until('tela de vitória', () => p.isVisible('#end'));
+  assert.equal(await p.textContent('#endtitle'), 'VITÓRIA!');
+  await p.click('#again'); await wait(600);
+  assert.equal(await p.isVisible('#end'), false); assert.equal((await info(p)).state, 'countdown');
+  return [p];
+});
+test('solo sem bots: fica só o jogador', async () => {
+  const p = await open(br, { name: 'Ana' }); await solo(p, '-1'); await wait(500);
+  assert.deepEqual((await info(p)).humans, ['Ana']); return [p];
+});
+test('partida começa mesmo com o Worker bloqueado ou mudo', async () => {
+  const csp = path.join(OUT, 'csp.html');
+  fs.writeFileSync(csp, fs.readFileSync(PAGE, 'utf8').replace('<meta charset="utf-8">', () => `<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="worker-src 'none'; script-src 'unsafe-inline'">`));
+  // abre uma página de cada vez: sem placa de vídeo, a página que fica atrás de outra acumula quadros até faltar memória
+  const pages = [];
+  for (const o of [{ file: csp }, { init: () => { window.Worker = class { }; } }]) { const p = await open(br, o); await solo(p); await until('partida começar', () => started(p)); pages.push(p); await p.goto('about:blank'); }
+  return pages;
+});
+test('mouse: o avião vira até a mira e o Esc pausa', async () => {
+  const p = await open(br, { w: 1280, h: 720 });
+  await p.click('#go-options'); await p.selectOption('#ctrl', 'mouse'); await p.click('#options .back');
+  await solo(p); await until('partida começar', () => started(p));
+  const pos = id => p.evaluate(id => { const s = document.querySelector(id).style; return [parseFloat(s.left), parseFloat(s.top)]; }, id);
+  await move(p, 200, -60);
+  await until('nariz alcançar a mira', async () => { const [a, n] = [await pos('#aim'), await pos('#nose')]; return Math.hypot(a[0] - n[0], a[1] - n[1]) < 40; }, 8000);
+  await p.evaluate(() => document.exitPointerLock()); await until('menu de pausa', () => p.isVisible('#pause'));
+  return [p];
+});
+test('opções: remapear tecla troca de lugar com a ação que já usava', async () => {
+  const p = await open(br); await p.click('#go-options');
+  await p.click('#bind-up'); await p.keyboard.press('KeyS');
+  assert.equal(await p.textContent('#bind-up'), 'S'); assert.equal(await p.textContent('#bind-down'), 'W'); return [p];
+});
+test('garagem: todas as opções de todas as abas funcionam', async () => {
+  const p = await open(br, { w: 1280, h: 720 }); await p.click('#go-custom');
+  for (const tab of ['paint', 'tips', 'ring', 'turbo', 'cockpit', 'decal']) { await p.click('#tab-' + tab); const n = await p.locator('#choices button').count(); assert.ok(n > 10); for (let i = 0; i < n; i += tab === 'decal' ? 4 : 3) await p.locator('#choices button').nth(i).click(); }
+  return [p];
+});
+test('replay: salva, abre e recusa arquivo inválido', async () => {
+  const p = await open(br, { name: 'Ana' }); await solo(p); await until('partida começar', () => started(p));
+  await finish(p); await until('fim', () => p.isVisible('#endsave')); await wait(1000);
+  const [d] = await Promise.all([p.waitForEvent('download'), p.click('#endsave')]);
+  const file = path.join(OUT, 'teste.aeroreplay'), bad = path.join(OUT, 'ruim.aeroreplay'); await d.saveAs(file);
+  await p.click('#endmenu'); await p.click('#go-replays'); await p.setInputFiles('#rfile', file);
+  await until('replay abrir', async () => (await info(p)).mode === 'replay'); await p.keyboard.press('Escape');
+  fs.writeFileSync(bad, '{"app":"aerovolei","v":1,"players":[{}],"frames":[[1]]}');
+  await p.click('#go-replays'); await p.setInputFiles('#rfile', bad); await until('mensagem de erro', async () => (await p.textContent('#rerr')) !== '');
+  return [p];
+});
+test('sala privada: 3 pessoas no mesmo time, revanche', async () => {
+  const [a, b, c] = [await open(br, { name: 'Ana', query }), await open(br, { name: 'Bia', query }), await open(br, { name: 'Caio', query })];
+  await room(a, [b, c]); await a.click('#swap'); await wait(400);
+  for (const [i, g] of [b, c].entries()) { if ((await a.locator('#players li').nth(i + 1).textContent()).includes('Azul')) await g.click('#swap'); await wait(400); }
+  await a.click('#start'); for (const p of [a, b, c]) await until('partida começar', () => started(p));
+  const s = await info(b); assert.equal(s.size, 3); assert.equal(s.humans.filter((n, i) => n !== 'bot' && s.teams[i] === 1).length, 3);
+  await finish(a); await until('fim no convidado', () => b.isVisible('#end')); await a.click('#again');
+  await until('revanche no convidado', async () => !(await b.isVisible('#end'))); return [a, b, c];
+});
+test('sala privada sem bots: só as pessoas', async () => {
+  const [a, b] = [await open(br, { name: 'Ana', query }), await open(br, { name: 'Bia', query })];
+  await room(a, [b], '-1'); await a.click('#start'); await until('começar', async () => (await info(b)).mode === 'client');
+  assert.deepEqual((await info(b)).humans.sort(), ['Ana', 'Bia']); return [a, b];
+});
+const queue = async (ps, n) => { for (const p of ps) { await p.click('#go-play'); await p.click('#mm' + n); await wait(1500); } await until('fila formar partida', async () => { for (const p of ps) if (!['host', 'client'].includes((await info(p)).mode)) return false; return true; }, 70000); };
+test('fila 1v1: acha partida e atualiza os pontos', async () => {
+  const ps = [await open(br, { name: 'Ana', query }), await open(br, { name: 'Bia', query })]; await queue(ps, 1);
+  const modes = await Promise.all(ps.map(async p => (await info(p)).mode)), host = ps[modes.indexOf('host')];
+  await until('começar', () => started(host)); await finish(host);
+  for (const p of ps) await until('fim', () => p.isVisible('#end'));
+  assert.deepEqual((await Promise.all(ps.map(p => p.textContent('#endrank')))).map(t => t.split(' ')[0]).sort(), ['+25', '-20']); return ps;
+});
+test('fila 2v2 com 3 pessoas: bot completa; se o anfitrião cai, ninguém trava', async () => {
+  const ps = [await open(br, { name: 'Ana', query }), await open(br, { name: 'Bia', query }), await open(br, { name: 'Caio', query })]; await queue(ps, 2);
+  assert.equal((await info(ps[0])).humans.filter(n => n === 'bot').length, 1);
+  const modes = await Promise.all(ps.map(async p => (await info(p)).mode)), i = modes.indexOf('host'), rest = ps.filter((_, k) => k !== i);
+  await ps[i].context().close(); for (const p of rest) await until('voltar ao menu', async () => (await info(p)).mode === 'menu'); return rest;
+});
+
+const only = process.argv[2]; let failed = 0, ran = 0;
+for (const [name, fn] of tests) {
+  if (only && !name.includes(only)) continue;
+  ran++; const t = Date.now();
+  try { const pages = await fn() || []; for (const p of pages) assert.deepEqual(p.errs, [], 'erro na página'); console.log('ok   ', name, `(${((Date.now() - t) / 1000).toFixed(0)} s)`); }
+  catch (e) { failed++; console.log('FALHA', name, '\n     ', e.message.split('\n').slice(0, 12).join('\n      ')); }
+  for (const c of br.contexts()) await c.close();
+}
+console.log(`${ran - failed} de ${ran} passaram`);
+process.exit(failed || !ran ? 1 : 0);
