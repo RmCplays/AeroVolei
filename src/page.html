@@ -107,7 +107,7 @@ input[type=text]:focus{border-color:var(--sun);background:#ffffff1f}input::place
 #choices button.on{box-shadow:0 0 0 .15rem var(--ink),0 0 0 .34rem var(--sun)}
 #choices.cockpit{grid-template-columns:repeat(4,1fr)}#choices.cockpit button{flex-direction:column;gap:.35rem;padding:.6rem .2rem;font:500 .84rem/1.1 var(--texto);letter-spacing:0;text-transform:none;white-space:normal}#choices.cockpit b{font-size:1.7rem;font-weight:400;line-height:1}
 #choices.decal{grid-template-columns:repeat(5,1fr)}#choices.decal button{min-height:4.9rem;background:#3a475c}#choices canvas{width:4.2rem;height:4.2rem}
-.entre{justify-content:space-between}
+.entre{display:flex;align-items:center;justify-content:space-between}
 
 /* cantos do menu */
 #profile{position:fixed;right:2rem;top:1.7rem;display:grid;grid-template-columns:auto 15rem;gap:0 1rem;align-items:center;padding:.8rem 1.1rem .9rem .9rem;background:#0a0f18d9;border-radius:.2rem}
@@ -137,6 +137,17 @@ input[type=text]:focus{border-color:var(--sun);background:#ffffff1f}input::place
 #niveis{margin-bottom:.8rem}#niveis button{flex:1}
 #ajuda{min-height:1.5em;margin-top:.9rem;font-size:.95rem;color:var(--dim)}
 #binds .opt{min-height:2.75rem}#binds button{min-width:9.5rem;padding:.55rem 1rem}#reset{margin-left:auto}#options h2,#tutorial h2{font-size:2.6rem}#options .head,#tutorial .head{margin-bottom:1.1rem}
+/* aba Controle */
+.bt{height:1.9em;flex:none;vertical-align:middle;font-family:var(--cond)}
+#padarte{background:var(--ink2);border-radius:.2rem;padding:.7rem 0}#padarte.sem{opacity:.45}.desenho{display:block;width:100%;height:14.5rem;font:600 14px var(--cond);text-anchor:middle}
+.desenho .corpo{fill:#2b3850;stroke:#4a5b7a;stroke-width:2}.desenho .poco{fill:#1a2333}.desenho [data-b]>:is(path,circle,rect),.desenho [data-s] circle{fill:#0f1622}.desenho :is([data-b='4'],[data-b='5'],[data-b='6'],[data-b='7'])>path{fill:#2b3850}.desenho text{fill:var(--paper);stroke:none}.desenho [data-b]>.tr{fill:none;stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round}
+.desenho [data-s] .anel{fill:none;stroke:#4a5b7a;stroke-width:2}.desenho .on>:is(path,circle,rect):not(.tr),.desenho .on[data-s] circle:not(.anel),.desenho .pede>:is(path,circle,rect):not(.tr),.desenho .pede[data-s] circle:not(.anel){fill:var(--sun)}.desenho :is(.on,.pede) text{fill:var(--ink)}.desenho :is(.on,.pede)>.tr{stroke:var(--ink)}
+.desenho .pede{animation:pede .7s ease-in-out infinite alternate}@keyframes pede{from{opacity:.45}}
+[data-vai=x] .pede>g{animation:vaix .7s ease-out infinite}[data-vai=y] .pede>g{animation:vaiy .7s ease-out infinite}@keyframes vaix{to{transform:translateX(13px)}}@keyframes vaiy{to{transform:translateY(13px)}}
+#padnome{display:block;margin-top:.8rem;font:600 1.5rem/1.1 var(--cond)}#padinfo{color:var(--dim);font-size:.95rem;min-height:2.8em;margin-top:.25rem}#op-controle .row{margin-top:.5rem}#op-controle .row button,#padreset{padding:.6rem 1rem;font-size:1.05rem}
+#padbinds .opt{min-height:3.1rem}.par{display:flex;gap:.4rem}.par button{width:6rem;height:2.5rem;padding:0;font-size:1rem}
+#aviso{position:fixed;left:50%;top:1.7rem;z-index:7;max-width:min(26rem,80vw);padding:.7rem 1.1rem;background:var(--ink);border-left:.25rem solid var(--sun);font-weight:600;pointer-events:none;opacity:0;transform:translate(-50%,-1rem);transition:opacity .25s,transform .25s}#aviso.on{opacity:1;transform:translate(-50%,0)}
+body.playing #aviso{left:1.8rem;transform:none}
 .screen:not(.side) #profile,.screen:not(.side) #tocando,.screen:not(.side) #dicas{display:none}
 #slidetitle{color:var(--paper);font:600 1.6rem/1.1 var(--cond);letter-spacing:0;text-transform:none;margin:0 0 1rem}
 #art svg{display:block;width:100%;height:auto;max-height:58vh;background:var(--ink2);border-radius:.2rem;font-family:var(--cond)}
@@ -244,8 +255,8 @@ body:has(#end:not([hidden])) #hud,body:has(#menu:not([hidden])) #hud,body:has(#p
 <div id="profile"><svg id="emblema" viewBox="0 0 100 100" aria-hidden="true"></svg><input type="text" id="name" placeholder="Seu apelido" maxlength="14" aria-label="Apelido" autocomplete="off" spellcheck="false"><div><b id="tier"></b><span id="rankinfo"></span></div><span class="trilho"><i id="rankbar"></i></span></div>
 <div id="queue" hidden><div class="radar"></div><div><b id="qtitle"></b><span id="qinfo"></span></div><button id="qcancel">Cancelar</button></div>
 <div id="tocando" hidden><div id="ondas"><i></i><i></i><i></i></div><b id="mtitulo"></b><span id="mautor"></span><button id="mprox" title="Próxima música" aria-label="Próxima música"><svg class="i cheio"><use href="#i-pular"/></svg></button><div id="mbarra"><i></i></div><small id="mtempo"></small></div>
-<div id="dicas"><span><kbd>↑</kbd><kbd>↓</kbd> Navegar</span><span><kbd>Enter</kbd> Escolher</span><span id="dicavolta"><kbd>Esc</kbd> Voltar</span></div>
-<div id="versao">v0.1.12</div>
+<div id="dicas"><span id="dicavolta"></span></div>
+<div id="versao">v0.1.13</div>
 <div class="box">
   <h1><span>Aero</span><b>Vôlei</b><div class="quadra"><i></i><i></i></div></h1>
   <div id="home" class="list">
@@ -319,7 +330,7 @@ body:has(#end:not([hidden])) #hud,body:has(#menu:not([hidden])) #hud,body:has(#p
     <div class="row entre"><button id="prev">Anterior</button><span id="dots"></span><button id="next">Próximo</button></div>
   </div>
   <div id="options" hidden><div class="head"><button class="back" aria-label="Voltar"><svg class="i"><use href="#i-volta"/></svg></button><h2>Opções</h2></div>
-    <div class="abas"><button id="ot-video">Vídeo</button><button id="ot-audio">Áudio</button><button id="ot-pilotar">Controles</button></div>
+    <div class="abas"><button id="ot-video">Vídeo</button><button id="ot-audio">Áudio</button><button id="ot-pilotar">Teclado e mouse</button><button id="ot-controle">Controle</button></div>
     <div class="rolar" id="op-video">
       <h3 style="margin-top:0">Qualidade</h3>
       <div class="abas" id="niveis"></div>
@@ -335,7 +346,7 @@ body:has(#end:not([hidden])) #hud,body:has(#menu:not([hidden])) #hud,body:has(#p
     <div class="rolar" id="op-pilotar" hidden><div class="duas">
       <div>
         <h3 style="margin-top:0">Pilotagem</h3>
-        <div class="opt"><label for="ctrl">Pilotar com</label><span class="sel"><select id="ctrl"><option value="keys">Teclado / controle</option><option value="mouse">Mouse</option></select></span></div>
+        <div class="opt"><label for="ctrl">Pilotar com</label><span class="sel"><select id="ctrl"><option value="keys">Teclado</option><option value="mouse">Mouse</option></select></span></div>
         <div class="opt"><label for="camsel">Câmera</label><span class="sel"><select id="camsel"><option value="1">Travada na bola</option><option value="0">Para a frente</option></select></span></div>
         <div class="opt"><label for="sens">Sensibilidade</label><input type="range" id="sens" min="30" max="250"><output></output></div>
         <label class="opt"><span>Inverter subir e descer</span><input type="checkbox" id="inv"></label>
@@ -345,6 +356,21 @@ body:has(#end:not([hidden])) #hud,body:has(#menu:not([hidden])) #hud,body:has(#p
         <h3 style="margin-top:0">Teclas</h3>
         <div class="abas"><button id="kp0">Jogador 1</button><button id="kp1">Jogador 2</button><button id="reset">Restaurar padrão</button></div>
         <div id="binds" style="margin-top:.6rem"></div>
+      </div>
+    </div></div>
+    <div class="rolar" id="op-controle" hidden><div class="duas">
+      <div>
+        <div id="padarte"></div>
+        <b id="padnome"></b><p id="padinfo"></p>
+        <div class="row"><button id="padconf">Configurar</button><button id="padesq">Desfazer configuração</button><button id="padpula">Pular</button><button id="padcancela">Cancelar</button></div>
+      </div>
+      <div>
+        <div class="entre"><h3 style="margin-top:0">Botões</h3><button id="padreset">Restaurar padrão</button></div>
+        <div id="padbinds"></div>
+        <div class="opt" data-ajuda="Automático reconhece a marca. Se o seu controle aparecer com os botões de outra, escolha aqui."><label for="glifos">Mostrar botões de</label><span class="sel"><select id="glifos"><option value="auto">Automático</option><option value="xbox">Xbox</option><option value="ps">PlayStation</option><option value="nin">Nintendo</option></select></span></div>
+        <div class="opt" data-ajuda="Com um controle só, escolhe quem joga com ele: o outro fica no teclado."><label for="paddono">Primeiro controle (2 jogadores)</label><span class="sel"><select id="paddono"><option value="0">Jogador 1</option><option value="1">Jogador 2</option></select></span></div>
+        <div class="opt" data-ajuda="Aumente se o avião virar sozinho com a alavanca solta."><label for="zona">Folga da alavanca</label><input type="range" id="zona" min="5" max="40"><output></output></div>
+        <label class="opt" data-ajuda="Treme nos toques, cortadas e pontos. Nem todo navegador ou controle permite."><span>Vibração</span><input type="checkbox" id="vibra"></label>
       </div>
     </div></div>
     <div id="ajuda"></div>
@@ -376,6 +402,7 @@ body:has(#end:not([hidden])) #hud,body:has(#menu:not([hidden])) #hud,body:has(#p
   <h2>Pausa</h2>
   <div class="list"><button id="resume">Continuar</button><button id="popt">Opções</button><button id="psave">Salvar replay</button><button id="quit">Sair da partida</button></div>
 </div></div>
+<div id="aviso" role="status"></div>
 <div id="cortina"></div>
 <div id="abertura"><h1><span>Aero</span><b>Vôlei</b><div class="quadra"><i></i><i></i></div></h1></div>
 <script>addEventListener('error',e=>{const d=document.createElement('div');d.textContent='Erro no jogo ('+(document.getElementById('versao')||{}).textContent+', posição '+e.lineno+':'+e.colno+'): '+e.message+' — clique para fechar';d.onclick=()=>{d.remove();window.__err=0};d.style.cssText='position:fixed;left:8px;top:8px;right:8px;z-index:9;background:#a22;padding:8px;border-radius:8px';if(!window.__err){window.__err=1;document.body.append(d)}});</script>

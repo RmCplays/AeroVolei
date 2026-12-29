@@ -6,10 +6,14 @@ import path from 'node:path';
 import { launch, peerServer, open, info, until, finish, solo, room, wait, OUT, PAGE } from './lib.mjs';
 import { makeGame, step } from '../src/sim.js';
 import { MUSICAS } from '../src/musicas.js';
+import { criarControles, criarConfiguracao, escolherMapa, identificar, PASSOS } from '../src/controles.js';
+import { MODELOS } from '../src/controles-db.js';
 
 const br = await launch(), query = peerServer(9170 + process.pid % 700), tests = [];
 const test = (name, fn) => tests.push([name, fn]);
 const started = async p => ['play', 'point'].includes((await info(p)).state);
+// tempo de um aperto no controle: espera voltas do relógio dos menus, porque numa máquina ocupada um tempo fixo falharia
+const voltas = p => p.evaluate(() => new Promise(r => { let n = 0; const t = setInterval(() => { if (++n > 3) { clearInterval(t); r(); } }, 40); }));
 const move = (p, x, y) => p.evaluate(([x, y]) => dispatchEvent(new MouseEvent('mousemove', { movementX: x, movementY: y })), [x, y]);
 
 test('simulação: bots terminam partidas em todos os níveis', async () => {
@@ -103,10 +107,97 @@ test('menus só com o teclado: do início até a partida, pausa e volta', async 
 });
 test('menus com o controle: direcional, A, B e Start', async () => {
   const p = await open(br, { w: 1280, h: 720, init: () => { window.__b = -1; navigator.getGamepads = () => [{ axes: [0, 0], buttons: Array.from({ length: 16 }, (_, i) => ({ pressed: i === window.__b })) }]; } });
-  const press = async n => { await p.evaluate(n => window.__b = n, n); await wait(120); await p.evaluate(() => window.__b = -1); await wait(120); }, on = () => p.evaluate(() => document.activeElement.id);
+  const press = async n => { await p.evaluate(n => window.__b = n, n); await voltas(p); await p.evaluate(() => window.__b = -1); await voltas(p); }, on = () => p.evaluate(() => document.activeElement.id);
   await press(13); await press(13); assert.equal(await on(), 'go-private'); await press(0); assert.equal(await on(), 'go-bot');
   await press(1); assert.ok(await p.isVisible('#home')); await solo(p); await until('partida começar', () => started(p));
   await press(9); assert.ok(await p.isVisible('#pause')); await press(9); assert.equal(await p.isVisible('#pause'), false); return [p];
+});
+// controle de mentira: `c` é o que o navegador entregaria
+const cru = (id, nb = 16, na = 10, mapping = '') => ({ id, index: 0, connected: true, mapping, axes: Array(na).fill(0), buttons: Array.from({ length: nb }, () => ({ pressed: false, value: 0 })) });
+function leitor(pads, so, dados = {}) {
+  Object.defineProperty(globalThis.navigator, 'getGamepads', { value: () => pads, configurable: true });
+  const c = criarControles({ get: k => dados[k] ?? '', set: (k, v) => dados[k] = v }, so); let t = 0; return { c, dados, ler: () => c.ler(t += 40)[0] };
+}
+const aperta = (p, n, on = true) => { p.buttons[n] = { pressed: on, value: +on }; };
+test('controles: marca, nome e botões de cada fabricante', async () => {
+  for (const [id, mapping, nome, fam] of [
+    ['Xbox 360 Controller (XInput STANDARD GAMEPAD)', 'standard', 'Controle Xbox ou compatível', 'xbox'], ['Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)', 'standard', 'Xbox Wireless Controller', 'xbox'],
+    ['Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)', 'standard', 'DualShock 4', 'ps'], ['054c-0ce6-DualSense Wireless Controller', 'standard', 'DualSense', 'ps'],
+    ['Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)', 'standard', 'Switch Pro Controller', 'nin'], ['8BitDo Pro 2 (Vendor: 2dc8 Product: 6003)', '', '8BitDo Pro 2', 'xbox'], ['GameSir-G4 (Vendor: 3537 Product: 1022)', '', 'GameSir-G4', 'xbox'], ['xinput', 'standard', 'Controle Xbox ou compatível', 'xbox']
+  ]) { const p = leitor([cru(id, 17, 4, mapping)], 'win').ler(); assert.equal(p.nome, nome, id); assert.equal(p.familia, fam, id); }
+  assert.equal(identificar('2dc8-6003-8BitDo Pro 2').id, '2dc86003');
+  // Windows, fora do padrão: eixos com buracos (0, 1, 2, 5) e direcional no eixo 9
+  const p = cru('8BitDo F30 (Vendor: 2dc8 Product: ab11)'), l = leitor([p], 'win'); p.axes = [.004, .004, .004, 0, 0, .004, 0, 0, 0, 1.2857];
+  assert.ok(l.ler().b.every(v => !v), 'nada apertado com o controle parado'); p.axes[9] = -1; assert.equal(l.ler().b[12], true); p.axes[9] = 0.7143; let r = l.ler(); assert.equal(r.b[14], true); assert.equal(r.b[12], false);
+  p.axes[9] = 1.2857; p.axes[0] = -1; r = l.ler(); assert.equal(r.x[0], -1); assert.deepEqual(l.c.andar(r), [-1, 0]); p.axes[0] = 0.1; assert.deepEqual(l.c.andar(l.ler()), [0, 0], 'folga no centro');
+});
+test('controles: os modelos da lista respondem ao botão certo nos três sistemas', async () => {
+  for (const so of ['win', 'mac', 'linux']) {
+    const linhas = MODELOS[so].split(';'); assert.ok(linhas.length > 200);
+    for (const linha of linhas) {
+      const id = linha.slice(0, 8), novo = () => { const p = cru(`X (Vendor: ${id.slice(0, 4)} Product: ${id.slice(4)})`, 64, 10); if (so !== 'linux') p.axes[9] = 1.2857; return p; };
+      const e = escolherMapa(novo(), so); assert.equal(e.origem, 'lista', linha);
+      const fontes = e.mapa.split(',');
+      for (let k = 0; k < 16; k++) {
+        const f = fontes[k]; if (!f || /a/.test(f)) continue;
+        const p = novo(), l = leitor([p], so); assert.ok(l.ler().b.every(v => !v), linha);
+        if (f[0] !== 'h') aperta(p, +f); else if (so === 'linux') p.axes[f === 'h1' || f === 'h4' ? 9 : 8] = f === 'h1' || f === 'h8' ? -1 : 1; else p.axes[9] = { h1: -1, h2: -.4286, h4: .1429, h8: .7143 }[f];
+        const b = l.ler().b; fontes.forEach((g, n) => { if (n < 16 && !/a/.test(g)) assert.equal(b[n], g === f, `${so} ${linha}: fonte ${f}, botão ${n}`); });
+      }
+    }
+  }
+});
+test('controles: configurar um modelo desconhecido e guardar', async () => {
+  // de propósito tudo trocado: botões de trás para a frente, gatilhos em eixos, direcional em eixo único, alavanca de cabeça para baixo
+  const p = cru('Genérico (Vendor: dead Product: beef)', 14, 10), solto = () => { p.buttons.forEach((_, i) => aperta(p, i, false)); p.axes = [.004, .004, -1, -1, 0, 0, 0, 0, 0, 1.2857]; }; solto();
+  const { c, ler, dados } = leitor([p], 'win'); assert.equal(ler().origem, 'palpite');
+  const conf = criarConfiguracao(p); let t = 0; const espera = () => { for (let i = 0; i < 8; i++) conf.ler(p, t += 40); };
+  const agir = { 0: () => aperta(p, 13), 1: () => aperta(p, 12), 2: () => aperta(p, 11), 3: () => aperta(p, 10), 4: () => aperta(p, 9), 5: () => aperta(p, 8), 6: () => { p.axes[2] = 1; }, 7: () => { p.axes[3] = 1; }, 8: () => aperta(p, 13), 9: () => aperta(p, 7), 12: () => { p.axes[9] = -1; }, 13: () => { p.axes[9] = .1429; }, 14: () => { p.axes[9] = .7143; }, 15: () => { p.axes[9] = -.4286; }, 16: () => { p.axes[0] = 1; }, 17: () => { p.axes[1] = -1; } };
+  for (const k of PASSOS) { espera(); assert.equal(conf.pede, k); agir[k](); espera(); solto(); }
+  assert.ok(conf.fim); assert.equal(conf.mapa.split(',')[8], '', 'botão repetido quer dizer que não existe');
+  c.guardar(ler(), conf.mapa); assert.ok(dados.controles);
+  for (const k of PASSOS.filter(k => k !== 8 && k < 16)) { solto(); ler(); agir[k](); const b = ler().b; assert.deepEqual(b.flatMap((v, i) => v ? [i] : []), [k]); }
+  solto(); agir[17](); assert.equal(ler().x[1], 1);
+  const outro = leitor([p], 'win', dados); assert.equal(outro.ler().origem, 'seu', 'lembra na próxima vez');
+});
+/** página com controles de mentira em window.__pads */
+const comControles = (br_, ids, o = {}) => open(br_, { w: 1280, h: 720, ...o, init: `window.__treme=[];window.__pads=${JSON.stringify(ids)}.map((id,index)=>({id,index,connected:true,mapping:'standard',axes:[0,0,0,0],buttons:Array.from({length:17},()=>({pressed:false,value:0})),vibrationActuator:{playEffect:(t,e)=>{window.__treme.push([index,e.duration]);return Promise.resolve()}}}));navigator.getGamepads=()=>window.__pads;` });
+const segura = (p, i, n, on) => p.evaluate(([i, n, on]) => { window.__pads[i].buttons[n] = { pressed: on, value: +on }; }, [i, n, on]);
+const toca = async (p, n, i = 0) => { await segura(p, i, n, true); await voltas(p); await segura(p, i, n, false); await voltas(p); };
+const DS = 'Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)', SW = 'Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)';
+test('controle na partida: pilota, turbo, câmera, dicas da marca, vibra e pausa se desconectar', async () => {
+  const p = await comControles(br, [DS]), aviao = () => p.evaluate(() => { const a = window.__avolei.game.planes[0]; return { yaw: a.yaw, boost: a.boost, y: a.y }; });
+  await until('aviso', async () => (await p.textContent('#aviso')) === 'DualSense conectado');
+  await toca(p, 13); assert.equal(await p.locator('#dicas .bt').count(), 3, 'dicas do menu com os botões do controle');
+  await solo(p); await until('partida começar', () => started(p));
+  const a = await aviao(); await p.evaluate(() => { window.__pads[0].axes[0] = 1; }); await until('virar', async () => Math.abs((await aviao()).yaw - a.yaw) > 0.4); await p.evaluate(() => { window.__pads[0].axes[0] = 0; });
+  await segura(p, 0, 7, true); await until('gastar turbo', async () => (await aviao()).boost < a.boost - 5); await segura(p, 0, 7, false);
+  assert.equal(await p.locator('#cam [aria-label="triângulo"]').count(), 1);
+  const cam = await p.inputValue('#camsel'); await toca(p, 3); assert.notEqual(await p.inputValue('#camsel'), cam);
+  await finish(p); await until('vibrar no ponto', () => p.evaluate(() => window.__treme.some(t => t[1] === 260)));
+  await until('fim', () => p.isVisible('#endwatch')); await wait(900); assert.equal(await p.evaluate(() => document.activeElement.id), 'again'); await toca(p, 0); await until('jogar de novo só com o controle', () => started(p)); await toca(p, 12);
+  await p.evaluate(() => { window.__pads[0] = null; }); await until('pausa ao desconectar', () => p.isVisible('#pause')); return [p];
+});
+test('dois controles na tela dividida: cada jogador com o seu; com um só, dá para escolher de quem é', async () => {
+  const p = await comControles(br, [DS, SW]); await p.click('#go-private'); await p.click('#go-bot'); await p.click('#duo'); await until('partida começar', () => started(p));
+  const boost = () => p.evaluate(() => window.__avolei.game.planes.filter(a => a.human).map(a => a.boost));
+  await toca(p, 12, 1); await toca(p, 12, 0); // o segundo controle mexeu primeiro: é do jogador 1
+  await segura(p, 1, 0, true); await until('jogador 1', async () => (await boost())[0] < 25); assert.ok((await boost())[1] > 30); await segura(p, 1, 0, false);
+  await p.evaluate(() => { window.__avolei.pads.inverterDono = true; }); const antes = await boost();
+  await segura(p, 1, 0, true); await until('jogador 2', async () => (await boost())[1] < antes[1] - 8); await segura(p, 1, 0, false); return [p];
+});
+test('aba Controle: Nintendo confirma no A, desenho acende, troca de botão fica salva', async () => {
+  const p = await comControles(br, [SW]); await toca(p, 13); assert.equal(await p.evaluate(() => document.activeElement.id), 'go-play');
+  await toca(p, 13); await toca(p, 1); assert.equal(await p.evaluate(() => document.activeElement.id), 'go-bot'); await toca(p, 0); assert.ok(await p.isVisible('#home'));
+  await p.click('#go-options'); await toca(p, 4); assert.ok(await p.isVisible('#op-controle'), 'L volta uma aba'); assert.equal(await p.textContent('#padnome'), 'Switch Pro Controller');
+  await segura(p, 0, 6, true); await until('acender', () => p.evaluate(() => document.querySelector('#padarte [data-b="6"]').classList.contains('on'))); await segura(p, 0, 6, false);
+  await toca(p, 0); await toca(p, 5); assert.ok(await p.isVisible('#op-controle'), 'testar os botões não sai da aba');
+  await p.click('#pb-boost-0'); await wait(100); await toca(p, 2);
+  assert.match(await p.getAttribute('#pb-boost-0', 'aria-label'), /: Y$/); assert.match(await p.getAttribute('#pb-dash-0', 'aria-label'), /: B$/); assert.ok(await p.isVisible('#op-controle'));
+  await p.selectOption('#glifos', 'ps'); assert.match(await p.getAttribute('#pb-boost-0', 'aria-label'), /quadrado/);
+  await p.click('#padconf'); await wait(100); await toca(p, 0); assert.match(await p.textContent('#padnome'), /2 de 16/); await p.keyboard.press('Escape'); assert.equal(await p.textContent('#padnome'), 'Switch Pro Controller');
+  await segura(p, 0, 1, true); await until('segurar o botão de voltar sai da aba', () => p.isVisible('#home')); await segura(p, 0, 1, false);
+  await p.reload(); await wait(1200); await toca(p, 13); await p.click('#go-options'); await p.click('#ot-controle'); assert.match(await p.getAttribute('#pb-boost-0', 'aria-label'), /quadrado/); return [p];
 });
 test('garagem: todas as opções de todas as abas funcionam', async () => {
   const p = await open(br, { w: 1280, h: 720 }); await p.click('#go-custom');

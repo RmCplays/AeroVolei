@@ -8,6 +8,8 @@ import { criarEfeitos } from './efeitos.js';
 import { MAPS, MAP_IDS, pickMap, setMap, updateMap } from './maps.js';
 import { makePlayer } from './musica.js';
 import { OPCOES, NIVEIS, criarVideo } from './video.js';
+import { criarControles, criarConfiguracao } from './controles.js';
+import { icone, simbolo, desenho, nomeBotao } from './botoes.js';
 
 const $ = id => document.getElementById(id);
 /** só mexe na página quando o valor muda: reescrever texto igual a cada quadro obriga o navegador a refazer a tela */
@@ -89,6 +91,7 @@ function fx(e) {
   if (e.e === 'smash') { beep(220, 0.3, 'sawtooth', 0.2, -160); burst(e.x, e.y, e.z, 0xffffff, 22); }
   if (e.e === 'point') { beep(520, 0.5, 'square', 0.12, 500); burst(e.x, e.y, e.z, TEAM[e.team], 60); arena.festejar(); }
   if (e.e === 'go') beep(880, 0.2, 'square', 0.1);
+  if (mode !== 'replay' && mode !== 'menu') tremer(e);
 }
 
 /* ---------- controles ---------- */
@@ -108,7 +111,7 @@ const NAMES = { Space: 'Espaço', ShiftLeft: 'Shift esq.', ShiftRight: 'Shift di
 const keyName = c => NAMES[c] || c.replace(/^Key|^Digit/, '').replace('Numpad', 'Num ');
 const keys = new Set(), pressed = new Set(), camOn = [store.get('cam', '1') === '1', true];
 let invert = store.get('inv', '0') === '1';
-const playing = () => (mode === 'local' || mode === 'host' || mode === 'client') && $('pause').hidden && $('menu').hidden;
+const playing = () => (mode === 'local' || mode === 'host' || mode === 'client') && $('pause').hidden && $('menu').hidden && $('end').hidden;
 function setBind(code) {
   const [p, a] = capture; capture = null;
   if (code !== 'Escape') {
@@ -119,6 +122,64 @@ function setBind(code) {
   }
   drawBinds();
 }
+
+/* controles de qualquer marca: src/controles.js traduz, src/botoes.js desenha */
+const pads = criarControles(store), PAD_PADRAO = { boost: [0, 7], brake: [1, 6], dash: [2, 5], cam: [3, 4] };
+function loadPadBinds() {
+  const b = structuredClone(PAD_PADRAO);
+  try {
+    const s = JSON.parse(store.get('padbinds', '')), todos = Object.keys(b).flatMap(a => [0, 1].map(k => s[a][k]));
+    if (todos.every(n => Number.isInteger(n) && n >= 0 && n < 12 && n !== 9) && new Set(todos).size === 8) for (const a in b) b[a] = [s[a][0], s[a][1]];
+  } catch { }
+  return b;
+}
+let padBinds = loadPadBinds(), padCap = null, configura = null, soltarPad = false, padEspera = 0;
+let glifos = store.get('glifos', 'auto'), vibra = store.get('vibra', '1') === '1', usandoPad = false; // usandoPad: a última coisa mexida foi um controle
+const usaPad = [false, false]; // por jogador
+pads.zona = Math.min(40, Math.max(5, +store.get('zona', 15) || 15)) / 100; pads.inverterDono = store.get('paddono', '0') === '1';
+const familia = p => glifos !== 'auto' ? glifos : p?.familia || 'xbox';
+const padDe = i => usaPad[i] ? pads.jogador(i, mine.length < 2) : null;
+function trocouAparelho(pad) {
+  if (usandoPad === pad) return;
+  usandoPad = pad; drawDicas();
+  if (!$('tutorial').hidden) slide(0);
+}
+/** teclado ou mouse voltou a ser usado pelo jogador 1 */
+function largouPad(code) {
+  trocouAparelho(false);
+  if (usaPad[0] && (!code || mine.length < 2 || Object.values(binds[0]).includes(code))) { usaPad[0] = false; if (mine.length && game) resetAim(); }
+}
+const temBotao = (p, acao) => padBinds[acao].some(n => p.b[n]);
+function lerPad(idx, solo, i) {
+  const p = pads.jogador(idx, solo), antes = padPrev[idx]; if (!p) return;
+  const [x, y] = pads.andar(p), dash = temBotao(p, 'dash'), cam = temBotao(p, 'cam'), boost = temBotao(p, 'boost'), brake = temBotao(p, 'brake');
+  if (x || y || dash || cam || boost || brake) { usaPad[idx] = true; if (!usandoPad && idx === 0) trocouAparelho(true); }
+  i.turn = i.turn || x; i.climb = i.climb || -y; i.boost = i.boost || boost; i.brake = i.brake || brake;
+  if (dash && !antes.dash) i.dash = true;
+  if (cam && !antes.cam && playing()) toggleCam(idx);
+  antes.dash = dash; antes.cam = cam;
+}
+/** vibra só o controle de quem bateu; no ponto, o de todos */
+function tremer(e) {
+  if (!vibra) return;
+  mine.forEach((id, i) => {
+    const p = game.planes[id], pad = padDe(i); if (!pad || !p) return;
+    if (e.e === 'point') pads.vibrar(pad, 0.55, 260);
+    else if ((e.e === 'hit' || e.e === 'smash') && p.team === e.team && Math.hypot(p.x - e.x, p.y - e.y, p.z - e.z) < 6) pads.vibrar(pad, e.e === 'smash' ? 0.9 : 0.4, e.e === 'smash' ? 190 : 90);
+  });
+}
+let avisoFim = 0;
+function aviso(texto) { $('aviso').textContent = texto; $('aviso').classList.add('on'); clearTimeout(avisoFim); avisoFim = setTimeout(() => $('aviso').classList.remove('on'), 4200); }
+pads.aoMudar = (o, p) => {
+  if (o === 'entrou') aviso(`${p.nome} conectado` + (p.origem === 'palpite' ? '. Se algum botão vier trocado: Opções, Controle, Configurar' : ''));
+  else {
+    aviso(`${p.nome} desconectado`); padCap = null; configura = null;
+    const era = mine.length < 2 ? usaPad[0] && !pads.atual : [0, 1].some(i => usaPad[i] && !pads.jogador(i, false));
+    if (!pads.lista.length) { usaPad.fill(false); trocouAparelho(false); }
+    if (era && playing() && game.state !== 'over') { $('pause').hidden = false; keys.clear(); freeLock(); }
+  }
+  if (!$('op-controle').hidden) drawPad();
+};
 function onKey(code) {
   pressed.add(code); keys.add(code);
   binds.forEach((b, i) => { if (b.cam === code) toggleCam(i); });
@@ -128,6 +189,8 @@ function toggleCam(i) {
   if (i === 0) { store.set('cam', camOn[0] ? '1' : '0'); $('camsel').value = camOn[0] ? '1' : '0'; }
 }
 addEventListener('keydown', e => {
+  if (padCap || configura) { e.preventDefault(); e.stopPropagation(); if (e.code === 'Escape') { padCap = configura = null; drawPad(); } return; }
+  largouPad(e.code);
   if (capture) {
     e.preventDefault(); e.stopPropagation();
     if (!/^(Control|Alt|Meta|OS|F\d)/.test(e.code) && e.code !== 'KeyM') setBind(e.code);
@@ -145,6 +208,7 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
 addEventListener('mousedown', e => {
+  largouPad();
   if (capture) { e.preventDefault(); e.stopPropagation(); setBind('Mouse' + e.button); return; }
   if (e.target !== $('c') || !playing()) return;
   if (e.button === 1) e.preventDefault();
@@ -155,7 +219,7 @@ addEventListener('mousedown', e => {
 addEventListener('mouseup', e => keys.delete('Mouse' + e.button));
 addEventListener('contextmenu', e => e.preventDefault());
 const down = (...c) => c.some(k => keys.has(k));
-const padPrev = [false, false];
+const padPrev = [{}, {}];
 function readInput(idx, solo) {
   const b = binds[idx], mineKeys = Object.values(b);
   // jogando sozinho, as teclas de direção do jogador 2 também servem, se estiverem livres
@@ -165,14 +229,7 @@ function readInput(idx, solo) {
     climb: (held('up') ? 1 : 0) - (held('down') ? 1 : 0),
     boost: down(b.boost), brake: down(b.brake), dash: pressed.has(b.dash)
   };
-  let pad;
-  try { pad = [...(navigator.getGamepads?.() || [])].filter(Boolean)[idx]; } catch { } // alguns visualizadores proíbem o controle
-  if (pad) {
-    const btn = n => pad.buttons[n]?.pressed, ax = n => Math.abs(pad.axes[n] || 0) > 0.18 ? pad.axes[n] : 0;
-    i.turn = i.turn || ax(0); i.climb = i.climb || -ax(1);
-    i.boost = i.boost || btn(0) || btn(7); i.brake = i.brake || btn(1) || btn(6);
-    const d = btn(2) || btn(5); if (d && !padPrev[idx]) i.dash = true; padPrev[idx] = d;
-  }
+  lerPad(idx, solo, i);
   if (invert) i.climb = -i.climb;
   if (idx === 0 && mouseMode() && game && playing()) {
     const m = mouseSteer();
@@ -186,7 +243,7 @@ function readInput(idx, solo) {
    Durante a partida o cursor fica preso e invisível (em qualquer modo de controle). */
 let ctrl = store.get('ctrl', 'keys'), sens = +store.get('sens', 100), unlockedAt = 0, lockedAt = 0;
 const aim = { yaw: 0, pitch: 0 };
-const mouseMode = () => ctrl === 'mouse';
+const mouseMode = () => ctrl === 'mouse' && !usaPad[0]; // com o controle na mão, a mira do mouse sai de cena
 const locked = () => document.pointerLockElement === $('c');
 function lockMouse() {
   if (locked()) return;
@@ -200,6 +257,7 @@ document.addEventListener('pointerlockchange', () => {
   if (!locked() && playing() && game.state !== 'over') { unlockedAt = performance.now(); $('pause').hidden = false; keys.clear(); }
 });
 addEventListener('mousemove', e => {
+  if (usandoPad && Math.hypot(e.movementX, e.movementY) > 6 && performance.now() - lockedAt > 150) largouPad();
   // ao prender o mouse o navegador às vezes manda um salto falso: ignora os primeiros instantes
   if (!locked() || !playing() || !mouseMode() || performance.now() - lockedAt < 150) return;
   const s = sens / 100 * 0.004;
@@ -345,6 +403,7 @@ function emblem(level, color) {
 
 /* ---------- fim de partida ---------- */
 function showEnd(g) {
+  soltarPad = true; padEspera = performance.now() + 700; // quem ainda segura o turbo não escolhe nada sem querer
   endShown = true;
   const two = mine.length > 1, myTeam = g.planes[mine[0]].team, win = two ? true : g.winner === myTeam;
   const el = $('end'); el.hidden = false;
@@ -375,6 +434,7 @@ function showEnd(g) {
     c.style.cssText = `left:${Math.random() * 100}%;background:${['#f2c14b', '#f3efe4', g.winner ? '#dc7a34' : '#3d84c9'][i % 3]};animation-delay:${Math.random() * 2}s;animation-duration:${2.5 + Math.random() * 2}s`;
     confetti.append(c);
   }
+  if (usandoPad) { byKeys = true; focusFirst(); }
   [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => beep(win ? f : 440 - i * 60, 0.3, 'triangle', 0.2), i * 140));
 }
 function again() {
@@ -893,15 +953,16 @@ function chaseCam(cam, p, pos, dt) {
 /* dicas de teclas: aparecem antes de cada saque e quando o mouse está solto; no meio da jogada a tela fica limpa */
 let hintKey = '', camAt = 0;
 function steerHint(g) {
-  const el = $('cam'), free = !locked(), parts = [];
+  const el = $('cam'), pad = padDe(0), free = !locked() && !pad, parts = [];
   if (free) parts.push([null, 'Clique na tela para prender o mouse']);
+  else if (pad) parts.push([padBinds.cam[0], camOn[0] ? 'Câmera na bola' : 'Câmera para a frente'], [padBinds.dash[0], 'Golpe'], [padBinds.boost[0], 'Turbo'], [padBinds.brake[0], 'Freio'], [9, 'Pausa']);
   else {
     parts.push([keyName(binds[0].cam), camOn[0] ? 'Câmera na bola' : 'Câmera para a frente']);
     if (mouseMode()) parts.push(['Clique esq.', 'Golpe'], ['Clique dir.', 'Turbo']); else parts.push([keyName(binds[0].dash), 'Golpe'], [keyName(binds[0].boost), 'Turbo']);
     parts.push(['Esc', 'Pausa']);
   }
-  const key = JSON.stringify(parts);
-  if (key !== hintKey) { if (hintKey) camAt = performance.now(); hintKey = key; el.replaceChildren(...parts.map(([k, t]) => tag('span', '', ...(k ? [tag('kbd', '', k)] : []), t))); }
+  const key = JSON.stringify(parts) + (pad ? familia(pad) : '');
+  if (key !== hintKey) { if (hintKey) camAt = performance.now(); hintKey = key; el.replaceChildren(...parts.map(([k, t]) => tag('span', '', ...(k === null ? [] : [pad ? icone(familia(pad), k) : tag('kbd', '', k)]), t))); }
   const on = g.state !== 'over' && mode !== 'replay' && (free || g.state === 'countdown' || performance.now() - camAt < 1800);
   if (el.__on !== on) { el.__on = on; el.style.opacity = on ? 1 : 0; }
 }
@@ -962,7 +1023,7 @@ function hud(g) {
 const SCREENS = ['home', 'replays', 'play', 'private', 'bot', 'online', 'custom', 'tutorial', 'options'];
 let optionsFromPause = false;
 function screen(id) {
-  capture = null; $('err').textContent = ''; $('rerr').textContent = '';
+  capture = padCap = configura = null; $('err').textContent = ''; $('rerr').textContent = '';
   for (const s of SCREENS) $(s).hidden = s !== id;
   $('menu').classList.toggle('side', id !== 'tutorial' && id !== 'options'); $('menu').classList.toggle('inicio', id === 'home'); $('menu').scrollTop = 0;
   $('dicavolta').hidden = id === 'home';
@@ -975,7 +1036,7 @@ function screen(id) {
   focusFirst();
 }
 function back() {
-  if (optionsFromPause) { optionsFromPause = false; capture = null; $('menu').hidden = true; $('pause').hidden = false; keys.clear(); focusFirst(); return; }
+  if (optionsFromPause) { optionsFromPause = false; capture = padCap = configura = null; $('menu').hidden = true; $('pause').hidden = false; keys.clear(); focusFirst(); return; }
   screen({ bot: 'private', online: 'private' }[SCREENS.find(x => !$(x).hidden)] || 'home');
 }
 function escape() {
@@ -1035,9 +1096,67 @@ function drawBinds() {
   for (const i of [0, 1]) $('kp' + i).classList.toggle('main', bindPlayer === i);
 }
 
+/* aba Controle: desenho que acende ao vivo, troca de botões e configuração de modelo desconhecido */
+const PAD_ACOES = [['boost', 'Turbo'], ['brake', 'Freio'], ['dash', 'Golpe'], ['cam', 'Trocar câmera']];
+let arteFam = '';
+const padVivo = () => pads.atual || pads.lista[0] || null;
+function drawPad() {
+  const p = padVivo(), fam = familia(p), conf = !!configura, ac = document.activeElement?.id;
+  if (arteFam !== fam) { arteFam = fam; $('padarte').innerHTML = desenho(fam); }
+  $('padarte').classList.toggle('sem', !p);
+  txt($('padnome'), conf ? configura.pede > 15 ? `Empurre a alavanca esquerda ${configura.pede === 16 ? 'para a direita' : 'para baixo'}` : `Aperte o botão aceso (${configura.passo + 1} de 16)` : p ? p.nome : 'Nenhum controle encontrado');
+  const volta = p ? ` Para sair, segure ${nomeBotao(fam, fam === 'nin' ? 0 : 1)}.` : '';
+  txt($('padinfo'), conf ? 'Não tem esse botão? Aperte outro que já usou, ou Pular.' : !p ? 'Conecte por cabo ou Bluetooth e aperte qualquer botão.' : p.origem === 'palpite' ? 'Modelo desconhecido. Aperte os botões: se acender o errado, use Configurar.' + volta : 'Aperte os botões para testar. Se acender o errado, use Configurar.' + volta);
+  $('padconf').hidden = conf || !p; $('padesq').hidden = conf || !p || !pads.temSalvo(p); $('padpula').hidden = $('padcancela').hidden = !conf;
+  const alvo = conf ? configura.pede : -1;
+  $('padarte').querySelectorAll('[data-b]').forEach(g => g.classList.toggle('pede', +g.dataset.b === (alvo > 15 ? 10 : alvo)));
+  $('padarte').dataset.vai = alvo === 16 ? 'x' : alvo === 17 ? 'y' : '';
+  const box = $('padbinds'); box.textContent = '';
+  for (const [a, label] of PAD_ACOES) {
+    const par = tag('span', 'par');
+    [0, 1].forEach(k => {
+      const espera = padCap && padCap[0] === a && padCap[1] === k, b = tag('button', espera ? 'main' : '', espera ? 'Aperte…' : icone(fam, padBinds[a][k]));
+      b.id = `pb-${a}-${k}`; b.setAttribute('aria-label', `${label}: ${nomeBotao(fam, padBinds[a][k])}`); b.disabled = !p || conf;
+      b.onclick = () => { padCap = [a, k]; soltarPad = true; drawPad(); };
+      par.append(b);
+    });
+    const row = tag('div', 'opt', tag('span', '', label), par); row.dataset.ajuda = 'Escolha e aperte o novo botão do controle. Se ele já tiver uso, os dois trocam de lugar.';
+    box.append(row);
+  }
+  if (ac && document.activeElement?.id !== ac && $('op-controle').contains($(ac))) $(ac).focus();
+}
+/** acende o desenho; só mexe no que mudou */
+function acendePad() {
+  const p = padVivo(), svg = $('padarte');
+  for (const g of svg.querySelectorAll('[data-b]')) {
+    const on = !configura && !!p?.b[g.dataset.b]; if (g.__on !== on) { g.__on = on; g.classList.toggle('on', on); }
+    if (g.dataset.s) { const k = g.dataset.s === 'e' ? 0 : 2, v = p && !configura ? `translate(${(p.x[k] * 9).toFixed(1)} ${(p.x[k + 1] * 9).toFixed(1)})` : ''; if (g.__v !== v) { g.__v = v; g.firstElementChild.setAttribute('transform', v); } }
+  }
+}
+function trocaBotao(n) {
+  const [a, k] = padCap; padCap = null;
+  if (n !== 9 && n < 12) { const velho = padBinds[a][k]; for (const x in padBinds) padBinds[x] = padBinds[x].map(v => v === n ? velho : v); padBinds[a][k] = n; store.set('padbinds', JSON.stringify(padBinds)); }
+  soltarPad = true; drawPad();
+}
+/** cada passo da configuração; devolve true enquanto ela estiver aberta */
+function passoConfigura(agora) {
+  if (!configura) return false;
+  const p = pads.lista.find(x => x.i === configura.i); if (!p) { configura = null; drawPad(); return false; }
+  const antes = configura.passo; configura.ler(p.cru, agora);
+  if (configura.fim) { const mapa = configura.mapa; configura = null; soltarPad = true; pads.guardar(p, mapa); pads.ler(); aviso('Controle configurado'); drawPad(); $('padconf').focus(); }
+  else if (configura.passo !== antes) { beep(1500, 0.05, 'sine', 0.06); drawPad(); }
+  return true;
+}
+function drawDicas() {
+  const fam = familia(pads.atual), nin = fam === 'nin', k = (...t) => t.map(x => tag('kbd', '', x));
+  const itens = usandoPad ? [[[icone(fam, 'L')], 'Navegar'], [[icone(fam, nin ? 1 : 0)], 'Escolher'], [[icone(fam, nin ? 0 : 1)], 'Voltar']] : [[k('↑', '↓'), 'Navegar'], [k('Enter'), 'Escolher'], [k('Esc'), 'Voltar']];
+  $('dicas').replaceChildren(...itens.map(([b, t]) => tag('span', '', ...b, ' ' + t)));
+  $('dicas').lastElementChild.id = 'dicavolta'; $('dicavolta').hidden = !$('home').hidden;
+}
+
 /* ---------- tutorial: desenhos com pouco texto ---------- */
 const T = (x, y, t, size = 18, color = '#fff', anchor = 'middle') => `<text x="${x}" y="${y}" font-size="${size}" fill="${color}" font-weight="700" text-anchor="${anchor}">${t}</text>`;
-const cap = (x, y, code) => { const t = keyName(code), w = Math.max(44, t.length * 11 + 20); return `<rect x="${x - w / 2}" y="${y - 22}" width="${w}" height="44" rx="8" fill="#eef2ff" stroke="#8fa0d8" stroke-width="4"/>` + T(x, y + 6, t, 18, '#14204a'); };
+const cap = (x, y, code) => { if (typeof code !== 'string' || /^L\d$/.test(code)) return `<g transform="translate(${x} ${y}) scale(1.15)">${simbolo(familia(pads.atual), code)}</g>`; const t = keyName(code), w = Math.max(44, t.length * 11 + 20); return `<rect x="${x - w / 2}" y="${y - 22}" width="${w}" height="44" rx="8" fill="#eef2ff" stroke="#8fa0d8" stroke-width="4"/>` + T(x, y + 6, t, 18, '#14204a'); };
 const jet = (x, y, color, angle = 0, s = 1) => `<g transform="translate(${x} ${y}) rotate(${angle}) scale(${s})"><path d="M38 0 Q30 -9 10 -9 L-34 -6 L-44 -22 L-52 -22 L-50 6 L12 10 Q32 8 38 0Z" fill="${color}"/><path d="M-6 2 L14 2 L-12 26 L-24 26Z" fill="#dbe4ff"/><ellipse cx="6" cy="-9" rx="11" ry="7" fill="#222838"/><rect x="39" y="-17" width="4" height="34" fill="#c9d4f5"/></g>`;
 const ball = (x, y, r = 20) => `<g><circle cx="${x}" cy="${y}" r="${r}" fill="#fff4d0"/><path d="M${x - r} ${y}Q${x} ${y - r * .7} ${x + r} ${y}M${x} ${y - r}Q${x + r * .7} ${y} ${x} ${y + r}" stroke="#2455c9" stroke-width="4" fill="none"/></g>`;
 const arrow = (d, color = '#f2c14b', dash = '') => `<path d="${d}" fill="none" stroke="${color}" stroke-width="6" stroke-linecap="round" stroke-dasharray="${dash}" marker-end="url(#tip)"/>`;
@@ -1056,7 +1175,7 @@ function slide(step_) {
   page = (page + step_ + SLIDES.length) % SLIDES.length;
   const [title, art] = SLIDES[page];
   $('slidetitle').textContent = title;
-  $('art').innerHTML = `<svg viewBox="0 0 600 320" role="img" aria-label="${title}"><defs><marker id="tip" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="3.4" markerHeight="3.4" orient="auto"><path d="M0 0L10 5L0 10Z" fill="context-stroke"/></marker></defs>${art(binds[0])}</svg>`;
+  $('art').innerHTML = `<svg viewBox="0 0 600 320" role="img" aria-label="${title}"><defs><marker id="tip" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="3.4" markerHeight="3.4" orient="auto"><path d="M0 0L10 5L0 10Z" fill="context-stroke"/></marker></defs>${art(usandoPad ? { up: 'L0', down: 'L1', left: 'L2', right: 'L3', boost: padBinds.boost[0], brake: padBinds.brake[0], dash: padBinds.dash[0], cam: padBinds.cam[0] } : binds[0])}</svg>`;
   $('dots').replaceChildren(...SLIDES.map((_, i) => tag('i', i === page ? 'on' : '')));
 }
 
@@ -1148,12 +1267,22 @@ $('name').value = store.get('name', '');
 /* ---------- opções: abas, vídeo e tela ---------- */
 let optShown = 'video';
 function optTab(id) {
-  optShown = id; capture = null; txt($('ajuda'), '');
-  for (const t of ['video', 'audio', 'pilotar']) { $('op-' + t).hidden = t !== id; $('ot-' + t).classList.toggle('main', t === id); }
-  if (id === 'video') drawVideo(); if (id === 'pilotar') drawBinds();
+  optShown = id; capture = padCap = configura = null; txt($('ajuda'), '');
+  for (const t of ['video', 'audio', 'pilotar', 'controle']) { $('op-' + t).hidden = t !== id; $('ot-' + t).classList.toggle('main', t === id); }
+  if (id === 'video') drawVideo(); if (id === 'pilotar') drawBinds(); if (id === 'controle') drawPad();
   document.querySelectorAll('#options input[type=range]').forEach(fillRange);
 }
-for (const t of ['video', 'audio', 'pilotar']) $('ot-' + t).onclick = () => optTab(t);
+for (const t of ['video', 'audio', 'pilotar', 'controle']) $('ot-' + t).onclick = () => optTab(t);
+$('padconf').onclick = () => { const p = padVivo(); if (!p) return; configura = criarConfiguracao(p.cru); configura.i = p.i; padCap = null; drawPad(); };
+$('padpula').onclick = () => { configura?.pular(); passoConfigura(performance.now()); if (configura) drawPad(); };
+$('padcancela').onclick = () => { configura = null; soltarPad = true; drawPad(); };
+$('padesq').onclick = () => { const p = padVivo(); if (p) { pads.guardar(p, null); pads.ler(); drawPad(); $('padconf').focus(); } };
+$('padreset').onclick = () => { padBinds = structuredClone(PAD_PADRAO); store.set('padbinds', JSON.stringify(padBinds)); padCap = null; drawPad(); };
+$('glifos').value = glifos; if (!$('glifos').value) $('glifos').value = glifos = 'auto';
+$('glifos').onchange = () => { glifos = $('glifos').value; store.set('glifos', glifos); drawPad(); drawDicas(); };
+$('vibra').checked = vibra; $('vibra').onchange = () => { vibra = $('vibra').checked; store.set('vibra', vibra ? '1' : '0'); if (vibra) pads.vibrar(padVivo(), 0.7, 200); };
+$('zona').value = Math.round(pads.zona * 100); $('zona').oninput = () => { pads.zona = $('zona').value / 100; store.set('zona', $('zona').value); };
+$('paddono').value = pads.inverterDono ? '1' : '0'; $('paddono').onchange = () => { pads.inverterDono = $('paddono').value === '1'; store.set('paddono', $('paddono').value); };
 const LEVELS = { auto: ['Automático', 'Escolhe a qualidade pelo seu PC e baixa sozinho se o jogo ficar lento.'], baixo: ['Baixo', 'O mais leve: para PC sem placa de vídeo.'], medio: ['Médio', 'Equilíbrio entre beleza e velocidade.'], alto: ['Alto', 'Sombras e brilho das luzes, para PC com placa de vídeo.'], ultra: ['Ultra', 'Tudo no máximo, com imagem mais nítida. Pede uma placa de vídeo boa.'], manual: ['Personalizado', 'Suas escolhas abaixo.'] };
 const VHELP = {
   resolucao: 'Nitidez da imagem. É o que mais pesa: se o jogo travar, baixe esta primeiro.', sombras: 'Sombras dos aviões e do cenário no chão.', brilho: 'Luz suave em volta do que brilha, como o turbo.',
@@ -1217,7 +1346,7 @@ const options_ = root => [...root.querySelectorAll('button,select,input,#replayb
 function focusFirst() {
   if (!byKeys) return;
   const root = topScreen(); if (!root || playing()) return;
-  const all = options_(root); (all.find(e => !e.closest('.head') && !e.closest('#tocando') && !e.closest('#queue')) || all[0])?.focus();
+  const all = options_(root); (all.find(e => e.matches('.abas .main')) || all.find(e => !e.closest('.head') && !e.closest('#tocando') && !e.closest('#queue')) || all[0])?.focus();
 }
 /** vai para o item mais próximo naquela direção */
 function moveFocus(dx, dy) {
@@ -1249,19 +1378,51 @@ addEventListener('keydown', e => {
   e.preventDefault(); moveFocus(...d);
 });
 let padHeld = '', padAt = 0;
-setInterval(() => { // controle: direcional ou alavanca anda, A escolhe, B volta, Start pausa
-  let pad; try { pad = [...(navigator.getGamepads?.() || [])].find(Boolean); } catch { }
-  if (!pad || document.hidden) return;
-  const b = n => pad.buttons[n]?.pressed, ax = pad.axes[0] || 0, ay = pad.axes[1] || 0, menu = !playing() && mode !== 'replay';
-  const act = b(9) ? 'start' : !menu ? '' : b(0) ? 'a' : b(1) ? 'b' : b(12) || ay < -0.6 ? 'up' : b(13) || ay > 0.6 ? 'down' : b(14) || ax < -0.6 ? 'left' : b(15) || ax > 0.6 ? 'right' : '';
-  const now = performance.now(), again_ = act === padHeld;
-  if (!act || (again_ && (now < padAt || /^(a|b|start)$/.test(act)))) { padHeld = act; return; }
+/** LB e RB passam as abas da tela aberta (ou as páginas do tutorial) */
+function mudaAba(dir) {
+  if (!$('tutorial').hidden && !$('menu').hidden) { slide(dir); return; }
+  const abas = [...(topScreen()?.querySelectorAll('.abas') || [])].find(e => e.offsetParent !== null), bs = abas && [...abas.children].filter(e => e.offsetParent !== null), n = bs?.findIndex(e => e.classList.contains('main')) ?? -1;
+  if (n >= 0) { const b = bs[(n + dir + bs.length) % bs.length]; b.click(); b.focus(); }
+}
+function replayPad(act) {
+  if (act === 'a') toggleReplay(); else if (act === 'b' || act === 'start') leave();
+  else if (act === 'left' || act === 'right') { const fim = (rp.data.frames.length - 1) / RATE; rp.t = Math.max(0, Math.min(fim, rp.t + (act === 'left' ? -3 : 3))); rp.last = Math.floor(rp.t * RATE); }
+  else if (act === 'l' || act === 'r') cycle($('rview'), act === 'l' ? -1 : 1);
+}
+setInterval(() => { // controle nos menus: direcional ou alavanca anda, A escolhe, B volta (no Nintendo, invertidos como no console), LB/RB trocam de aba, Start pausa
+  if (document.hidden) return;
+  const now = performance.now(), lista = pads.ler(now);
+  if (!$('op-controle').hidden && !$('menu').hidden && !$('options').hidden) acendePad();
+  if (!lista.length) { padHeld = ''; return; }
+  if (passoConfigura(now)) return;
+  if (now < padEspera) return;
+  if (soltarPad) { if (lista.some(p => p.b.some(Boolean))) return; soltarPad = false; }
+  if (padCap) { for (const p of lista) { const n = p.b.indexOf(true); if (n >= 0) { trocaBotao(n); break; } } return; }
+  const jogando = playing();
+  let act = '';
+  for (const p of lista) {
+    const b = p.b, [x, y] = [p.x[0], p.x[1]], nin = familia(p) === 'nin';
+    act = b[9] ? 'start' : jogando ? '' : b[nin ? 1 : 0] ? 'a' : b[nin ? 0 : 1] ? 'b' : b[4] ? 'l' : b[5] ? 'r' : b[12] || y < -0.6 ? 'up' : b[13] || y > 0.6 ? 'down' : b[14] || x < -0.6 ? 'left' : b[15] || x > 0.6 ? 'right' : '';
+    if (act) break;
+  }
+  // na aba Controle a pessoa aperta tudo para testar: LB/RB não trocam de aba e só segurar o B volta
+  if (/^(b|l|r)$/.test(act) && !$('op-controle').hidden && topScreen() === $('menu') && !$('options').hidden) {
+    if (padHeld !== act) { padHeld = act; padAt = now + 700; trocouAparelho(true); }
+    else if (act === 'b' && now > padAt) { soltarPad = true; padHeld = ''; escape(); }
+    return;
+  }
+  const again_ = act === padHeld;
+  if (!act || (again_ && (now < padAt || /^(a|b|l|r|start)$/.test(act)))) { padHeld = act; return; }
   padHeld = act; padAt = now + (again_ ? 130 : 380); byKeys = true;
-  if (act === 'start') { if (mode !== 'menu' && mode !== 'lobby') escape(); }
+  trocouAparelho(true); if (!again_) initAudio();
+  if (mode === 'replay') { replayPad(act); return; }
+  if (act === 'start') { if (mode !== 'menu' && mode !== 'lobby') { usaPad[0] ||= mine.length < 2; soltarPad = true; escape(); } }
   else if (act === 'a') { const el = document.activeElement; if (topScreen()?.contains(el)) { if (el.tagName === 'SELECT') cycle(el, 1); else el.click(); } else focusFirst(); }
   else if (act === 'b') escape();
+  else if (act === 'l' || act === 'r') mudaAba(act === 'l' ? -1 : 1);
   else moveFocus(...{ up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[act]);
 }, 40);
+drawDicas();
 
 /* ---------- garagem: arrastar gira o avião ---------- */
 $('menu').addEventListener('pointerdown', e => {
@@ -1275,7 +1436,7 @@ if (window.claude) { $('netbox').hidden = true; $('noonline').hidden = false; $(
 drawProfile();
 aplicarVideo(cfgVideo.atual);
 leave();
-window.__avolei = { get game() { return game; }, get mode() { return mode; }, music, video: cfgVideo, info: renderer.info, scene, set foto(f) { foto = f; } };
+window.__avolei = { get game() { return game; }, get mode() { return mode; }, music, pads, video: cfgVideo, info: renderer.info, scene, set foto(f) { foto = f; } };
 requestAnimationFrame(frame);
 // a abertura sai quando as letras e o primeiro quadro estão prontos
 Promise.race([Promise.all(['italic 800', '600'].map(f => document.fonts.load(f + ' 20px "Barlow Condensed"'))), new Promise(r => setTimeout(r, 1500))]).catch(() => { }).then(() => requestAnimationFrame(() => requestAnimationFrame(() => {
