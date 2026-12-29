@@ -94,5 +94,5 @@ Se a sessão só puder enviar para outro branch, abrir um pull request e avisar 
 - Online e fila só foram testados em servidor local, nunca pela internet. Em redes que bloqueiam conexão direta pode falhar (não há servidor TURN próprio).
 - A sensação do mouse foi testada só com movimentos simulados; depende do retorno do RmC.
 - O desempenho dos gráficos novos só foi medido sem placa de vídeo; falta retorno de um computador comum.
-- O visual do ROB RUN foi seguido por descrições: as imagens dele não abriram no ambiente. Os modelos são feitos em código, porque o Meshy estava bloqueado na rede.
+- O visual do ROB RUN foi seguido por descrições: as imagens dele não abriram no ambiente. Os modelos são feitos em código: o Meshy recusa criar modelos por aqui no plano grátis (erro 402 em 29/12/2026, mesmo com créditos). Modelos do plano grátis têm licença CC BY 4.0 e exigem crédito ao Meshy.
 - O som nunca foi ouvido: as músicas foram escolhidas por medição de ritmo, energia e estilo, e dependem do gosto do RmC. O vídeo de replay sai sem som.
