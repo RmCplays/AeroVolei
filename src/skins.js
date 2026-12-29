@@ -4,6 +4,7 @@ import { sculpt, E, C } from './sculpt.js';
 import { LIVERIES, liveryCanvases, liveryThumb } from './liveries.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { TessellateModifier } from 'three/examples/jsm/modifiers/TessellateModifier.js';
+import { juntar } from './cenario.js';
 
 export const TEAM = [0x3f74ad, 0xc9732f];
 export const COLORS = [['Do time', null], ['Vermelho', 0x9e3330], ['Vinho', 0x672736], ['Laranja', 0xc06c2e], ['Amarelo', 0xcba63f], ['Dourado', 0x9d834d],
@@ -33,10 +34,41 @@ function livTex(i) {
   }
   return livCache.get(i);
 }
-/** aplica a pintura sobre as peças, projetando de cima e de lado */
-function applyLivery(meshes, i) {
-  const wrap = LIVERIES[i][1].top === LIVERIES[i][1].side;
-  const u = livTex(i), v = new THREE.Vector3(), nm = new THREE.Matrix3();
+/** linhas de painel, rebites, juntas dos comandos e fuligem: uma vista de cima e uma de lado, iguais para todos os aviões */
+let detail;
+function detailTex() {
+  if (detail) return detail;
+  const S = 1024, make = draw => { const cv = document.createElement('canvas'); cv.width = cv.height = S; const c = cv.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, S, S); draw(c); const t = new THREE.CanvasTexture(cv); t.anisotropy = 8; return { value: t }; };
+  const seg = (c, pts, w = 2.2, o = 0.5) => { c.strokeStyle = `rgba(20,24,34,${o})`; c.lineWidth = w; c.lineJoin = c.lineCap = 'round'; c.beginPath(); pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.stroke(); };
+  const rivets = (c, x0, y0, x1, y1, step = 9) => { const n = Math.floor(Math.hypot(x1 - x0, y1 - y0) / step); c.fillStyle = 'rgba(20,24,34,0.28)'; for (let i = 0; i <= n; i++) { c.beginPath(); c.arc(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, 1.5, 0, 7); c.fill(); } };
+  const smudge = (c, x, y, rx, ry, o) => { c.save(); c.translate(x, y); c.scale(rx, ry); const g = c.createRadialGradient(0, 0, 0, 0, 0, 1); g.addColorStop(0, `rgba(18,16,18,${o})`); g.addColorStop(1, 'rgba(18,16,18,0)'); c.fillStyle = g; c.fillRect(-1, -1, 2, 2); c.restore(); };
+  const top = make(c => { // x → coluna, z → linha
+    const X = x => (x / 5.4 + 0.5) * S, Z = z => (0.5 - z / 5.4) * S, T = (list, w, o) => seg(c, list.map(([x, z]) => [X(x), Z(z)]), w, o);
+    for (const s of [-1, 1]) {
+      smudge(c, X(s * 0.72), Z(0.2), 0.3 / 5.4 * S, 1 / 5.4 * S, 0.34); // sombra na raiz da asa
+      T([[s * 1.35, -0.28], [s * 1.35, 0.0], [s * 2.3, -0.08], [s * 2.33, -0.3]], 3.2, 0.62); // aileron
+      T([[s * 0.66, -0.2], [s * 0.66, 0.02], [s * 1.28, 0.0], [s * 1.28, -0.3]], 2.6, 0.5); // flape
+      for (const x of [0.95, 1.65, 2.0]) { T([[s * x, 0.75], [s * x, 0.02]], 1.8, 0.34); rivets(c, X(s * (x - 0.05)), Z(0.68), X(s * (x - 0.05)), Z(0.06)); }
+      T([[s * 0.62, 0.52], [s * 2.35, 0.38]], 1.8, 0.32); rivets(c, X(s * 0.7), Z(0.47), X(s * 2.3), Z(0.34));
+      T([[s * 0.24, -1.92], [s * 1.0, -1.96]], 3, 0.55); // profundor
+      c.fillStyle = 'rgba(20,24,34,0.30)'; c.beginPath(); c.arc(X(s * 1.12), Z(0.27), 7, 0, 7); c.fill();
+    }
+    T([[0, -0.55], [0, -1.7]], 1.6, 0.25);
+  });
+  const side = make(c => { // z → coluna, y → linha
+    const Z = z => (z / 5.4 + 0.5) * S, Y = y => (1 - (y + 1) / 2.7) * S, T = (list, w, o) => seg(c, list.map(([z, y]) => [Z(z), Y(y)]), w, o);
+    for (const z of [1.02, 0.42, -0.3, -1.42]) { T([[z, -0.62], [z, 0.62]], 2, 0.36); rivets(c, Z(z - 0.05), Y(-0.55), Z(z - 0.05), Y(0.55)); }
+    T([[1.0, 0.26], [-1.9, 0.2]], 1.6, 0.25); T([[1.0, -0.33], [-1.5, -0.12]], 1.6, 0.25);
+    T([[0.42, 0.18], [0.14, 0.18], [0.14, -0.08], [0.42, -0.08]], 2.2, 0.42); // portinhola
+    T([[-1.92, 0.26], [-2.0, 1.12]], 3, 0.55); // leme de direção
+    smudge(c, Z(0.25), Y(-0.2), 1.05 / 5.4 * S, 0.16 / 2.7 * S, 0.5); // fuligem do escapamento
+    smudge(c, Z(0.1), Y(-0.42), 1.3 / 5.4 * S, 0.3 / 2.7 * S, 0.3);
+  });
+  return detail = { top, side };
+}
+/** projeta a pintura (se houver) e os detalhes de painel, de cima e de lado */
+function applyLivery(meshes, mats, i) {
+  const wrap = i && LIVERIES[i][1].top === LIVERIES[i][1].side, u = i ? livTex(i) : null, d = detailTex(), v = new THREE.Vector3(), nm = new THREE.Matrix3();
   for (const o of meshes) {
     o.updateMatrix(); nm.getNormalMatrix(o.matrix);
     for (const [from, to, f] of [['position', 'livPos', () => v.applyMatrix4(o.matrix)], ['normal', 'livNor', () => v.applyMatrix3(nm).normalize()]]) {
@@ -49,31 +81,48 @@ function applyLivery(meshes, i) {
       const pos = o.geometry.attributes.livPos, nor = o.geometry.attributes.livNor;
       for (let k = 0; k < pos.count; k++) { pos.setX(k, angle(k) * 0.58); nor.setXYZ(k, 0, 1, 0); }
     }
-    o.material.customProgramCacheKey = () => 'livery';
-    o.material.onBeforeCompile = sh => {
-      sh.uniforms.livTop = u.top; sh.uniforms.livSide = u.side;
-      sh.vertexShader = 'attribute vec3 livPos, livNor; varying vec3 vLP, vLN;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvLP = livPos; vLN = livNor;');
-      sh.fragmentShader = 'uniform sampler2D livTop, livSide; varying vec3 vLP, vLN;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+  }
+  for (const m of mats) {
+    m.customProgramCacheKey = () => i ? 'livery' : 'painel';
+    m.onBeforeCompile = sh => {
+      sh.uniforms.detTop = d.top; sh.uniforms.detSide = d.side; if (u) { sh.uniforms.livTop = u.top; sh.uniforms.livSide = u.side; }
+      sh.vertexShader = 'attribute vec3 livPos, livNor; varying vec3 vLP, vLN, vDP, vDN;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvLP = livPos; vLN = livNor; vDP = position; vDN = normal;');
+      sh.fragmentShader = 'uniform sampler2D livTop, livSide, detTop, detSide; varying vec3 vLP, vLN, vDP, vDN;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + (i ? `
         float lw = smoothstep(0.47, 0.53, abs(vLN.x) / (abs(vLN.x) + abs(vLN.y) + 1e-4));
         vec4 lt = texture2D(livTop, vLP.xz / 5.4 + 0.5), ls = texture2D(livSide, vec2(vLP.z / 5.4 + 0.5, (vLP.y + 1.0) / 2.7));
         vec4 lv = mix(lt, ls, lw);
-        diffuseColor.rgb = mix(diffuseColor.rgb, lv.rgb / max(lv.a, 1e-3), lv.a);`).replace('lv.rgb / max(lv.a, 1e-3)', 'lv.rgb');
+        diffuseColor.rgb = mix(diffuseColor.rgb, lv.rgb, lv.a);` : '') + `
+        float dw = smoothstep(0.35, 0.6, abs(vDN.x) / (abs(vDN.x) + abs(vDN.y) + 1e-4));
+        vec3 det = mix(texture2D(detTop, vDP.xz / 5.4 + 0.5).rgb, texture2D(detSide, vec2(vDP.z / 5.4 + 0.5, (vDP.y + 1.0) / 2.7)).rgb, dw);
+        diffuseColor.rgb *= det * (0.84 + 0.16 * smoothstep(-0.5, 0.35, vDP.y));`)
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.75, roughnessFactor, det.g);');
     };
+  }
+}
+/** junta as peças paradas que usam o mesmo material: menos chamadas de desenho */
+function fuse(group, meshes, attrs = []) {
+  const by = new Map(); for (const o of meshes) { if (!by.has(o.material)) by.set(o.material, []); by.get(o.material).push(o); }
+  for (const [m, list] of by) {
+    const geos = list.map(o => { o.updateMatrix(); const s = o.geometry, g = new THREE.BufferGeometry(); for (const a of ['position', 'normal', ...attrs]) if (s.attributes[a]) g.setAttribute(a, s.attributes[a].clone()); if (s.index) g.setIndex(s.index); g.applyMatrix4(o.matrix); if (o.matrix.determinant() < 0) throw new Error('peça espelhada'); return g; });
+    const mesh = new THREE.Mesh(juntar(geos, attrs.filter(a => a === 'color' || geos.every(g => g.attributes[a]))), m);
+    list.forEach(o => { group.remove(o); if (!o.geometry.userData.shared) o.geometry.dispose(); }); group.add(mesh);
   }
 }
 
 /* ================= materiais ================= */
 const paintMat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.38, metalness: 0.05, ...o });
+/** lataria: tinta com verniz por cima */
+const coat = (color, o = {}) => new THREE.MeshPhysicalMaterial({ color, roughness: 0.55, metalness: 0, clearcoat: 0.32, clearcoatRoughness: 0.24, envMapIntensity: 0.65, ...o });
 const soft = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.55, ...o });
 const metal = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.25, metalness: 0.9, ...o });
 const glassMat = (color, opacity, o = {}) => new THREE.MeshStandardMaterial({ color, transparent: true, opacity, roughness: 0.05, metalness: 0, depthWrite: false, envMapIntensity: 2.2, ...o });
 
 /* ================= cabines: um piloto esculpido em cada ================= */
-const sphere = new THREE.SphereGeometry(1, 14, 10); sphere.userData.shared = true;
-function orb(g, m, x, y, z, rx, ry = rx, rz = rx) { const o = add(g, sphere, m, x, y, z); o.scale.set(rx, ry, rz); return o; }
+const sphere = new THREE.SphereGeometry(1, 12, 8), grao = new THREE.SphereGeometry(1, 7, 5); sphere.userData.shared = grao.userData.shared = true;
+function orb(g, m, x, y, z, rx, ry = rx, rz = rx) { const o = add(g, Math.max(rx, ry, rz) < 0.05 ? grao : sphere, m, x, y, z); o.scale.set(rx, ry, rz); return o; }
 function tube(g, pts, r, m) {
   const curve = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p)));
-  add(g, new THREE.TubeGeometry(curve, 12, r, 5), m);
+  add(g, new THREE.TubeGeometry(curve, pts.length > 2 ? 9 : 2, r, 5), m);
   for (const p of [pts[0], pts[pts.length - 1]]) orb(g, m, ...p, r);
 }
 /** olho com esclera, íris, pupila e brilho, voltado um pouco para fora */
@@ -88,7 +137,7 @@ function eye(g, x, y, z, r, iris = 0x3a2414, turn = 0.22) {
 const cache = new Map();
 function sculpted(g, key, make, material) {
   if (!cache.has(key)) { const geo = make(); geo.userData.shared = true; cache.set(key, geo); }
-  return add(g, cache.get(key), material ?? paintMat(0xffffff, { vertexColors: true, roughness: 0.5, metalness: 0, clearcoat: 0.45, clearcoatRoughness: 0.3 }));
+  return add(g, cache.get(key), material ?? paintMat(0xffffff, { vertexColors: true, roughness: 0.5, metalness: 0 }));
 }
 /** tronco sentado na cabine, com gola ou cachecol */
 const torso = () => []; // só a cabeça aparece
@@ -110,9 +159,9 @@ export const COCKPITS = [
     goggles(g, HY + 0.2, 0.31, 0.13);
   }],
   ['🐠', 'Aquário', g => {
-    add(g, new THREE.TorusGeometry(0.47, 0.065, 16, 48), metal(0xd8ad52), 0, 0.14, 0, Math.PI / 2);
-    add(g, new THREE.SphereGeometry(0.6, 48, 32, 0, 6.283, 0, 2.45), glassMat(0xcdefff, 0.17, { side: THREE.DoubleSide }), 0, 0.57, 0);
-    add(g, new THREE.SphereGeometry(0.57, 40, 24, 0, 6.283, 1.35, 1.05), glassMat(0x2fa8ee, 0.34), 0, 0.57, 0);
+    add(g, new THREE.TorusGeometry(0.47, 0.065, 8, 32), metal(0xd8ad52), 0, 0.14, 0, Math.PI / 2);
+    add(g, new THREE.SphereGeometry(0.6, 32, 20, 0, 6.283, 0, 2.45), glassMat(0xcdefff, 0.17, { side: THREE.DoubleSide }), 0, 0.57, 0);
+    add(g, new THREE.SphereGeometry(0.57, 28, 12, 0, 6.283, 1.35, 1.05), glassMat(0x2fa8ee, 0.34), 0, 0.57, 0);
     add(g, new THREE.CircleGeometry(0.556, 40), glassMat(0x9fe2ff, 0.3, { side: THREE.DoubleSide }), 0, 0.695, 0, -Math.PI / 2);
     for (let i = 0; i < 26; i++) { const a = i * 2.4, d = 0.06 + (i % 7) * 0.045; orb(g, soft([0xe8c58c, 0xd08a5a, 0xf0e0b8][i % 3]), Math.sin(a) * d, 0.17 + (i % 3) * 0.012, Math.cos(a) * d, 0.045, 0.032, 0.045); }
     for (const [x, h] of [[-0.28, 0.42], [-0.2, 0.3], [0.3, 0.36]]) tube(g, [[x, 0.18, -0.12], [x + 0.06, 0.18 + h * 0.35, -0.14], [x - 0.04, 0.18 + h * 0.7, -0.1], [x + 0.03, 0.18 + h, -0.12]], 0.024, soft(0x35a853));
@@ -275,6 +324,26 @@ function mute(group) {
   });
 }
 
+/** funde as peças da cabine que não se mexem, guardando a cor nos vértices */
+function compact(cockpit) {
+  cockpit.updateMatrixWorld(true);
+  const inv = cockpit.matrixWorld.clone().invert(), groups = [[cockpit, []]], live = o => ['blink', 'bubble', 'pulse', 'swim', 'pant', 'candle'].some(k => o.userData[k] !== undefined);
+  const walk = (o, host) => { for (const c of [...o.children]) { let h = host; if (live(c) && !c.isMesh) groups.push(h = [c, []]); if (c.isMesh && !live(c) && !c.material.transparent && (c.material.isMeshBasicMaterial || !c.material.emissive.getHex())) h[1].push(c); if (!(live(c) && c.isMesh)) walk(c, h); } };
+  walk(cockpit, groups[0]);
+  for (const [host, list] of groups) for (const shiny of [0, 1]) {
+    const part = list.filter(o => ((o.material.metalness ?? 0) > 0.5) === !!shiny); if (part.length < 2) continue;
+    const back = host.matrixWorld.clone().invert(), geos = part.map(o => {
+      const s = o.geometry, g = new THREE.BufferGeometry(), n = s.attributes.position.count, col = new Float32Array(n * 3), k = o.material.color, a = o.material.vertexColors && s.attributes.color;
+      for (let i = 0; i < n; i++) { col[i * 3] = k.r * (a ? a.getX(i) : 1); col[i * 3 + 1] = k.g * (a ? a.getY(i) : 1); col[i * 3 + 2] = k.b * (a ? a.getZ(i) : 1); }
+      g.setAttribute('position', s.attributes.position.clone()); g.setAttribute('normal', s.attributes.normal.clone()); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); if (s.index) g.setIndex(s.index);
+      return g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(back, o.matrixWorld));
+    });
+    const mesh = new THREE.Mesh(juntar(geos, ['color']), paintMat(0xffffff, { vertexColors: true, roughness: shiny ? 0.25 : 0.4, metalness: shiny ? 0.85 : 0 }));
+    for (const o of part) { [...o.children].forEach(c => { if (!part.includes(c)) { c.applyMatrix4(new THREE.Matrix4().multiplyMatrices(back, o.matrixWorld)); host.add(c); } }); o.parent.remove(o); if (!o.geometry.userData.shared) o.geometry.dispose(); }
+    host.add(mesh);
+  }
+}
+
 /* pequenas animações do piloto: balanço leve, piscadas, bolhas */
 function animator(cockpit, aqua) {
   const found = { blink: [], bubble: [], pulse: [], swim: [], pant: [], candle: [] };
@@ -333,7 +402,7 @@ function surface(nu, nv, f, flip = false) {
   return g;
 }
 const hull = (z0, z1, grow = 0, a0 = -Math.PI, a1 = Math.PI) => {
-  const nu = Math.ceil((z1 - z0) * 8) + 2, nv = 28;
+  const nu = Math.ceil((z1 - z0) * 7) + 2, nv = 36;
   const g = surface(nu, nv, (u, v) => {
     const z = z0 + (z1 - z0) * u, [rx, ry, cy] = bodyAt(z), a = a0 + (a1 - a0) * v;
     return [Math.sin(a) * (rx + grow), cy + Math.cos(a) * (ry + grow), z];
@@ -342,16 +411,17 @@ const hull = (z0, z1, grow = 0, a0 = -Math.PI, a1 = Math.PI) => {
   return g;
 };
 /* asa: perfil aerodinâmico, afunilada e com ponta arredondada. s = 0 na raiz, 1 na ponta */
-function wingShape({ root, span, chord, taper, sweep, y, dihedral, thick }) {
+function wingShape({ root, span, chord, taper, sweep, y, dihedral, thick, fillet = 0 }) {
   return (s) => {
     const round = s > 0.82 ? Math.sqrt(Math.max(0, 1 - ((s - 0.82) / 0.18) ** 2)) : 1;
     const c = chord * (1 - (1 - taper) * s) * (0.16 + 0.84 * round);
-    return { x: root + span * s, c, lead: sweep.z - sweep.back * s - (chord * (1 - (1 - taper) * s) - c) * 0.45, y: y + dihedral * s, t: thick * c * (0.25 + 0.75 * round) };
+    const f = fillet ? Math.max(0, 1 - s / fillet) ** 2 : 0; // a raiz engrossa e se funde à fuselagem
+    return { x: root + span * s, c: c * (1 + f * 0.22), lead: sweep.z - sweep.back * s - (chord * (1 - (1 - taper) * s) - c) * 0.45 + f * 0.12, y: y + dihedral * s + f * 0.03, t: thick * c * (0.25 + 0.75 * round) * (1 + f * 2.1) };
   };
 }
 const foil = u => 5 * (0.2969 * Math.sqrt(u) - 0.126 * u - 0.3516 * u * u + 0.2843 * u ** 3 - 0.1036 * u ** 4);
 function wingGeo(shape, s0, s1, side) {
-  return surface(Math.max(2, Math.ceil((s1 - s0) * 16)), 18, (i, j) => {
+  return surface(Math.max(2, Math.ceil((s1 - s0) * 22)), 22, (i, j) => {
     const s = s0 + (s1 - s0) * i, w = shape(s), top = j <= 0.5, q = top ? j * 2 : (1 - j) * 2, u = (1 - Math.cos(q * Math.PI)) / 2;
     return [side * w.x, w.y + (top ? 1 : -1) * foil(u) * w.t, w.lead - w.c * u];
   }, side < 0);
@@ -359,27 +429,43 @@ function wingGeo(shape, s0, s1, side) {
 export function planeMesh(team, mine, skin) {
   const s = cleanSkin(skin), col = i => COLORS[i][1] ?? TEAM[team];
   const g = new THREE.Group();
-  const body = paintMat(col(s.paint)), tips = paintMat(col(s.tips)), ring = paintMat(col(s.ring), { metalness: 0.45, roughness: 0.2 });
-  const stripe = paintMat(0xf1f3f8, { polygonOffset: true, polygonOffsetFactor: -3 }), dark = soft(0x161b26, { roughness: 0.4 }), steel = metal(0xaeb7c6);
-  // fuselagem, capô do motor, faixas e anel traseiro
-  add(g, hull(-2.15, 1.93), body);
-  add(g, hull(1.42, 1.93, 0.012), body);
-  add(g, hull(1.34, 1.42, 0.022), ring);
-  add(g, new THREE.TorusGeometry(0.385, 0.045, 8, 28), steel, 0, 0, 1.93);
-  add(g, new THREE.CircleGeometry(0.39, 40), dark, 0, 0, 1.915);
-  for (const z of [-1.12, -0.8]) { const [rx, ry, cy] = bodyAt(z); add(g, new THREE.TorusGeometry(1, 0.045, 6, 32), ring, 0, cy, z).scale.set(rx + 0.025, ry + 0.025, 0.6); }
-  // asas, estabilizadores e leme
-  const main = wingShape({ root: 0.3, span: 2.3, chord: 1.45, taper: 0.55, sweep: { z: 0.95, back: 0.45 }, y: -0.14, dihedral: 0.3, thick: 0.075 });
-  const tail = wingShape({ root: 0.15, span: 0.98, chord: 0.72, taper: 0.55, sweep: { z: -1.4, back: 0.32 }, y: 0.14, dihedral: 0.06, thick: 0.065 });
-  const fin = wingShape({ root: 0.22, span: 1.06, chord: 0.9, taper: 0.5, sweep: { z: -1.22, back: 0.62 }, y: 0, dihedral: 0, thick: 0.065 });
+  const body = coat(col(s.paint)), tips = coat(col(s.tips)), ring = coat(col(s.ring), { metalness: 0.5, roughness: 0.25 });
+  const stripe = coat(0xf1f3f8, { polygonOffset: true, polygonOffsetFactor: -3 }), dark = soft(0x161b26, { roughness: 0.4 }), steel = metal(0xaeb7c6), burnt = metal(0x6d5a4c, { roughness: 0.42 }), brass = metal(0xb98f4a, { roughness: 0.35 });
+  // fuselagem e capô bojudo, com a fresta por onde sai o ar do motor
+  add(g, hull(-2.15, 1.3), body);
+  add(g, hull(1.12, 1.24, -0.03), dark);
+  const cowl = hull(1.22, 1.95), cp = cowl.attributes.position;
+  for (let i = 0; i < cp.count; i++) { const z = cp.getZ(i), t = (z - 1.22) / 0.73, k = 1 + 0.075 * Math.sin(Math.min(1, t * 1.25 + 0.18) * Math.PI) ** 0.8; cp.setXY(i, cp.getX(i) * k, cp.getY(i) * k); }
+  cowl.computeVertexNormals(); add(g, cowl, body);
+  add(g, hull(1.30, 1.37, 0.055), ring);
+  add(g, new THREE.TorusGeometry(0.405, 0.055, 8, 32), steel, 0, 0, 1.93);
+  add(g, new THREE.CylinderGeometry(0.4, 0.4, 0.26, 32, 1, true).toNonIndexed(), soft(0x11151d, { side: THREE.BackSide }), 0, 0, 1.8, Math.PI / 2);
+  add(g, new THREE.CircleGeometry(0.4, 32), dark, 0, 0, 1.7);
+  // motor radial à vista dentro do capô
+  for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2, c = add(g, new THREE.CylinderGeometry(0.052, 0.062, 0.2, 10), steel, Math.sin(a) * 0.27, Math.cos(a) * 0.27, 1.8, 0, 0, -a); c.rotation.order = 'ZYX'; for (const h of [-0.05, 0, 0.05]) add(g, new THREE.CylinderGeometry(0.075, 0.075, 0.014, 8), dark, Math.sin(a) * (0.27 + h), Math.cos(a) * (0.27 + h), 1.8, 0, 0, -a); }
+  add(g, new THREE.SphereGeometry(0.17, 18, 10), brass, 0, 0, 1.76).scale.z = 0.8;
+  for (const z of [-1.12, -0.8]) { const [rx, ry, cy] = bodyAt(z); add(g, new THREE.TorusGeometry(1, 0.045, 6, 36), ring, 0, cy, z).scale.set(rx + 0.025, ry + 0.025, 0.6); }
+  // tomada de ar sob o motor e radiador na barriga
+  const scoop = (z0, z1, w, h, y) => surface(10, 14, (u, v) => { const z = z0 + (z1 - z0) * u, a = v * Math.PI, k = Math.sin(Math.min(1, u * 1.6 + 0.08) * Math.PI / 2), [, ry, cy] = bodyAt(z); return [Math.cos(a) * w * (0.55 + 0.45 * k), cy - ry * 0.94 + y - Math.sin(a) * h * k, z]; });
+  add(g, scoop(0.15, 1.5, 0.2, 0.2, 0), body); { const [, ry, cy] = bodyAt(1.5); const m = add(g, new THREE.CircleGeometry(0.19, 24), dark, 0, cy - ry * 0.94 - 0.07, 1.505); m.scale.y = 0.68; add(g, new THREE.TorusGeometry(0.19, 0.022, 8, 28), steel, 0, cy - ry * 0.94 - 0.07, 1.505).scale.y = 0.68; }
+  // asas com carenagem na raiz, estabilizadores e leme
+  const main = wingShape({ root: 0.3, span: 2.3, chord: 1.45, taper: 0.55, sweep: { z: 0.95, back: 0.45 }, y: -0.14, dihedral: 0.3, thick: 0.085, fillet: 0.34 });
+  const tail = wingShape({ root: 0.15, span: 0.98, chord: 0.72, taper: 0.55, sweep: { z: -1.4, back: 0.32 }, y: 0.14, dihedral: 0.06, thick: 0.075, fillet: 0.4 });
+  const fin = wingShape({ root: 0.22, span: 1.06, chord: 0.9, taper: 0.5, sweep: { z: -1.22, back: 0.62 }, y: 0, dihedral: 0, thick: 0.075, fillet: 0.45 });
   for (const side of [1, -1]) {
     add(g, wingGeo(main, 0, 0.74, side), body); add(g, wingGeo(main, 0.74, 1, side), tips); add(g, wingGeo(main, 0.715, 0.745, side), stripe).position.y = 0.006;
     add(g, wingGeo(tail, 0, 0.66, side), body); add(g, wingGeo(tail, 0.66, 1, side), tips);
-    orb(g, soft(side > 0 ? 0xff3b30 : 0x34e07a, { emissive: side > 0 ? 0xaa1008 : 0x0a8a3a }), side * 2.56, 0.17, 0.33, 0.045, 0.045, 0.1);
+    const on = main(0.5), nx = side * on.x;
+    orb(g, glassMat(0xfff4d8, 0.9, { emissive: 0xffe9b8, emissiveIntensity: 0.7 }), nx, on.y + 0.005, on.lead - 0.03, 0.075, 0.035, 0.035); // farol
+    orb(g, soft(side > 0 ? 0xff3b30 : 0x34e07a, { emissive: side > 0 ? 0xff2a18 : 0x18e060, emissiveIntensity: 1.6 }), side * 2.56, 0.17, 0.3, 0.035, 0.032, 0.09);
+    for (const s0 of [0.52, 0.72, 0.9]) { const w = main(s0); add(g, grao, dark, side * w.x, w.y - 0.03, w.lead - w.c * 0.72).scale.set(0.022, 0.03, 0.13); } // dobradiças
   }
   for (const [s0, s1, m] of [[0, 0.7, body], [0.7, 1, tips]]) add(g, wingGeo(fin, s0, s1, 1), m, 0, 0, 0, 0, 0, Math.PI / 2);
-  // escapamentos
-  if (s.decal !== 1 && s.decal !== 2) for (const side of [1, -1]) for (let i = 0; i < 3; i++) { const e = add(g, new THREE.CylinderGeometry(0.05, 0.065, 0.24, 16), steel, side * 0.6, -0.16, 1.26 - i * 0.2, -1.15, 0, side * 0.3); orb(e, dark, 0, -0.12, 0, 0.042, 0.015, 0.042); }
+  tube(g, [[-2.05, 0.085, 0.4], [-2.05, 0.085, 0.92]], 0.016, steel); // tubo de velocidade
+  tube(g, [[0, 0.5, -0.55], [0, 0.82, -0.62]], 0.016, dark); tube(g, [[0, 0.8, -0.62], [0, 1.0, -1.2], [0, 1.24, -1.86]], 0.006, dark); // antena e fio
+  orb(g, soft(0xffffff, { emissive: 0xffffff, emissiveIntensity: 1 }), 0, 0.13, -2.17, 0.03);
+  // escapamentos em arco, queimados na ponta
+  if (s.decal !== 1 && s.decal !== 2) for (const side of [1, -1]) for (let i = 0; i < 4; i++) { const z = 1.12 - i * 0.17; tube(g, [[side * 0.55, -0.16, z + 0.03], [side * 0.655, -0.17, z], [side * 0.68, -0.19, z - 0.13]], 0.042, burnt); orb(g, dark, side * 0.682, -0.192, z - 0.166, 0.03, 0.03, 0.012); }
   // cabine aberta: borda, para-brisa e piloto
   // cúpula redonda e pequena, do tamanho do aquário, com a cabeça dentro
   const aqua = s.cockpit === 1;
@@ -393,14 +479,20 @@ export function planeMesh(team, mine, skin) {
   add(g, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rim, true), 40, 0.032, 6, true), metal(0x50565f, { roughness: 0.4 }));
   const cockpit = new THREE.Group(); cockpit.position.set(0, aqua ? 0.36 : 0.41, 0.24); cockpit.scale.setScalar(aqua ? 0.85 : 0.64); g.add(cockpit);
   COCKPITS[s.cockpit][2](cockpit);
-  mute(cockpit);
-  if (!aqua) add(g, new THREE.SphereGeometry(0.52, 24, 16), glassMat(0xcfe6f2, 0.15, { envMapIntensity: 1.8 }), 0, 0.88, 0.24);
+  mute(cockpit); compact(cockpit);
+  if (!aqua) add(g, new THREE.SphereGeometry(0.52, 24, 16), glassMat(0xcfe6f2, 0.16, { envMapIntensity: 2.4 }), 0, 0.88, 0.24);
   // hélice com cubo arredondado
   const propeller = new THREE.Group(); propeller.position.z = 2.02; g.add(propeller);
   add(propeller, new THREE.LatheGeometry(Array.from({ length: 9 }, (_, i) => { const t = i / 8; return new THREE.Vector2(0.24 * Math.sqrt(Math.max(0, 1 - t * t)), t * 0.46); }), 20), ring, 0, 0, -0.05, Math.PI / 2);
-  const blade = surface(8, 10, (i, j) => { const r = 0.12 + i * 1.02, c = 0.21 * Math.sqrt(Math.max(0, 1 - (2 * i - 1.05) ** 2 * 0.86)), a = j * Math.PI * 2, tw = 0.75 - i * 0.45, x = Math.cos(a) * c / 2, z = Math.sin(a) * 0.022; return [x * Math.cos(tw) - z * Math.sin(tw), r, x * Math.sin(tw) + z * Math.cos(tw)]; });
-  for (let i = 0; i < 3; i++) add(propeller, blade.clone(), dark, 0, 0, 0.06, 0, 0, i * Math.PI * 2 / 3);
-  blade.dispose();
+  const blade = surface(16, 10, (i, j) => { const r = 0.12 + i * 1.02, c = 0.24 * Math.sqrt(Math.max(0, 1 - (2 * i - 1.05) ** 2 * 0.86)), a = j * Math.PI * 2, tw = 0.75 - i * 0.45, x = Math.cos(a) * c / 2, z = Math.sin(a) * 0.022; return [x * Math.cos(tw) - z * Math.sin(tw), r, x * Math.sin(tw) + z * Math.cos(tw)]; });
+  { // pás escuras com a ponta amarela
+    const p = blade.attributes.position, col = new Float32Array(p.count * 3), a = new THREE.Color(0x1a1e27), b = new THREE.Color(0xd9a92e);
+    for (let i = 0; i < p.count; i++) (p.getY(i) > 0.97 ? b : a).toArray(col, i * 3);
+    blade.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  }
+  const bladeMat = soft(0xffffff, { vertexColors: true, roughness: 0.35 });
+  for (let i = 0; i < 3; i++) add(propeller, blade.clone(), bladeMat, 0, 0, 0.06, 0, 0, i * Math.PI * 2 / 3);
+  blade.dispose(); fuse(propeller, propeller.children.filter(o => o.material === bladeMat), ['color']);
   add(propeller, new THREE.RingGeometry(0.3, 1.14, 28), glow(0xdfe8ff, { transparent: true, opacity: 0.07, side: THREE.DoubleSide, depthWrite: false }), 0, 0, 0.07);
   // turbo: chama em camadas
   const flame = new THREE.Group(); flame.position.set(0, 0.12, -2.12); flame.rotation.x = -Math.PI / 2; g.add(flame);
@@ -408,16 +500,20 @@ export function planeMesh(team, mine, skin) {
   for (const [r, len, c, o] of [[0.33, 2.7, flameColor, 0.45], [0.23, 2.0, flameColor, 0.85], [0.11, 1.2, 0xffffff, dim ? 0.12 : 0.85]]) {
     const pts = Array.from({ length: 20 }, (_, i) => { const t = i / 19; return new THREE.Vector2(r * Math.sin(Math.PI * Math.min(1, t * 0.86 + 0.14)) ** 0.8 * (1 - t * t * 0.3), t * len); });
     pts[19].x = 0.002;
-    const geo = new THREE.LatheGeometry(pts, 28), p = geo.attributes.position, rgba = [], tint = new THREE.Color(c);
+    const geo = new THREE.LatheGeometry(pts, 16), p = geo.attributes.position, rgba = [], tint = new THREE.Color(c);
     for (let i = 0; i < p.count; i++) rgba.push(tint.r, tint.g, tint.b, Math.max(0, 1 - p.getY(i) / len) ** 0.8);
     geo.setAttribute('color', new THREE.Float32BufferAttribute(rgba, 4));
     add(flame, geo, glow(0xffffff, { vertexColors: true, transparent: true, opacity: Math.min(1, o * 1.25), depthWrite: false, side: THREE.DoubleSide }));
   }
   add(g, new THREE.CylinderGeometry(0.15, 0.12, 0.22, 28, 1, true), metal(0x6c7484, { side: THREE.DoubleSide }), 0, 0.12, -2.16, Math.PI / 2);
-  if (s.decal) applyLivery(g.children.filter(o => o.isMesh && [body, tips, stripe].includes(o.material)), s.decal);
+  const painted = [body, tips, stripe];
+  applyLivery(g.children.filter(o => painted.includes(o.material)), painted, s.decal);
+  fuse(g, g.children.filter(o => painted.includes(o.material)), ['livPos', 'livNor']);
+  fuse(g, g.children.filter(o => o.isMesh && [ring, dark, steel, burnt, brass].includes(o.material) && !o.children.length));
+  g.traverse(o => { if (o.isMesh && !o.material.transparent) o.castShadow = o.receiveShadow = true; });
   // marcador acima: seta verde no seu avião; nos outros, losango na cor do time
-  if (mine) add(g, cone(0.4, 0.7, 4), glow(0x6dff9a), 0, 2.75, 0, Math.PI);
-  else if (team !== null) add(g, new THREE.OctahedronGeometry(0.26), glow(TEAM[team]), 0, 2.55, 0);
+  if (mine) add(g, cone(0.2, 0.36, 4), glow(0x6dff9a), 0, 2.35, 0, Math.PI);
+  else if (team !== null) add(g, new THREE.OctahedronGeometry(0.2), glow(TEAM[team]), 0, 2.4, 0);
   g.scale.setScalar(1.05); g.rotation.order = 'YXZ';
   return { g, prop: propeller, flame, anim: animator(cockpit, s.cockpit === 1) };
 }

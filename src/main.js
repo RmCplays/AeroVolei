@@ -2,8 +2,10 @@ import * as THREE from 'three';
 import { Peer } from 'peerjs';
 import { A, makeGame, removeBots, step, predict, sideOf, forward } from './sim.js';
 import { TEAM, COLORS, DECALS, COCKPITS, DEFAULT_SKIN, cleanSkin, decalCanvas, planeMesh, disposeObject, hexCss } from './skins.js';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { buildBall, buildNet } from './court.js';
+import { buildBall, criarArena } from './court.js';
+import { criarGrafica, nivelInicial, tempo } from './grafica.js';
+import { criarEfeitos } from './efeitos.js';
+import { criarVideo } from './video.js';
 import { MAPS, MAP_IDS, pickMap, setMap, updateMap } from './maps.js';
 import { makePlayer } from './musica.js';
 
@@ -11,14 +13,9 @@ const $ = id => document.getElementById(id);
 const store = { get(k, d) { try { return localStorage.getItem('avolei.' + k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('avolei.' + k, v); } catch { } } };
 
 /* ---------- cena ---------- */
-const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
-const scene = new THREE.Scene();
-scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.4;
-scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x9a94a8, 1.5));
-const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(20, 50, 10); scene.add(sun);
-const fill = new THREE.DirectionalLight(0xffffff, 0.7); fill.position.set(-15, 20, -40); scene.add(fill); // para o time do outro lado não ficar escuro
+const aaInicial = (() => { try { const v = JSON.parse(store.get('video', '{}')); return v?.bordas !== 0; } catch { return true; } })();
+const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: aaInicial, powerPreference: 'high-performance' });
+const scene = new THREE.Scene(), gfx = criarGrafica(renderer, scene);
 
 const mat = (color, o = {}) => new THREE.MeshLambertMaterial({ color, ...o });
 const glow = (color, o = {}) => new THREE.MeshBasicMaterial({ color, ...o });
@@ -28,37 +25,29 @@ function lines(pts, color, opacity = 1) {
   const l = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color, transparent: opacity < 1, opacity }));
   scene.add(l); return l;
 }
-{ // arena
-  const { HW, HL, H, NET } = A;
-  for (const t of [0, 1]) {
-    const s = sideOf(t);
-    add(new THREE.PlaneGeometry(HW * 2, HL), mat(t ? 0x3a2317 : 0x142a4d), 0, 0, -s * HL / 2).rotation.x = -Math.PI / 2;
-    const c = TEAM[t], z = -s * HL, p = [];
-    for (let x = -HW; x <= HW; x += 6.5) p.push([x, 0, z], [x, H, z]);
-    for (let y = 0; y <= H; y += 8) p.push([-HW, y, z], [HW, y, z]);
-    for (const x of [-HW, HW]) { for (let y = 0; y <= H; y += 8) p.push([x, y, 0], [x, y, z]); for (let k = 0; k <= 4; k++) p.push([x, 0, z * k / 4], [x, H, z * k / 4]); }
-    lines(p, c, 0.6);
-    const f = [];
-    for (let x = -HW; x <= HW; x += 6.5) f.push([x, 0.03, 0], [x, 0.03, z]);
-    for (let k = 1; k <= 6; k++) f.push([-HW, 0.03, z * k / 6], [HW, 0.03, z * k / 6]);
-    lines(f, c, 0.45);
-  }
-  buildNet(scene, HW, NET);
-}
+const arena = criarArena(scene), efeitos = criarEfeitos(scene);
 const ballMesh = buildBall(A.BR); scene.add(ballMesh);
+/* configurações de vídeo: a tela fica no menu; aqui cada opção vira efeito */
+let fpsMax = 0;
+function aplicarVideo(c) {
+  gfx.usar(c); fpsMax = c.fps;
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * c.resolucao); renderer.setSize(innerWidth, innerHeight);
+  efeitos.configurar(c.particulas); ballMesh.children[0].receiveShadow = c.sombras > 0;
+  if (game) cenario(game.cfg.map);
+}
+function cenario(id) {
+  const c = cfgVideo.atual, m = setMap(scene, id, c.cenario);
+  if (m) { gfx.ambiente(m.luz); renderer.shadowMap.needsUpdate = true; }
+  arena.ajustar({ arquibancada: (MAPS[id] ?? MAPS.espaco).arquibancada, plateia: c.plateia });
+}
+const cfgVideo = criarVideo(store, nivelInicial(renderer), aplicarVideo);
 const flat = (geo, color, opacity) => { const m = add(geo, glow(color, { transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false })); m.rotation.x = -Math.PI / 2; return m; };
 const shadow = flat(new THREE.CircleGeometry(A.BR, 28), 0x000000, 0.5);
 const landing = flat(new THREE.RingGeometry(2.3, 3.1, 36), 0xffe14a, 0.95);
 const drop = lines([[0, 0, 0], [0, 1, 0]], 0xffffff, 0.3);
 
 let meshes = [];
-const sparks = [];
-function burst(x, y, z, color, n) {
-  for (let i = 0; i < n; i++) {
-    const m = add(new THREE.IcosahedronGeometry(0.22, 1), glow(color), x, y, z);
-    sparks.push({ m, v: new THREE.Vector3(Math.random() - .5, Math.random() - .5, Math.random() - .5).multiplyScalar(30), t: 0.4 + Math.random() * 0.4 });
-  }
-}
+const burst = (x, y, z, color, n) => { efeitos.faiscas(x, y, z, color, n); arena.toque(x, y, z); };
 
 /* ---------- som ---------- */
 const audio = { master: +store.get('vmaster', 80), sfx: +store.get('vsfx', 80), music: +store.get('vmusic', 40), engine: +store.get('vengine', 30) };
@@ -96,7 +85,7 @@ function fx(e) {
   if (rec && mode !== 'replay' && mode !== 'menu') rec.events.push([rec.frames.length, EVENTS.indexOf(e.e), r1(e.x || 0), r1(e.y || 0), r1(e.z || 0), e.team ? 1 : 0]);
   if (e.e === 'hit') { beep(420, 0.12, 'triangle', 0.25, -200); burst(e.x, e.y, e.z, TEAM[e.team], 8); }
   if (e.e === 'smash') { beep(220, 0.3, 'sawtooth', 0.2, -160); burst(e.x, e.y, e.z, 0xffffff, 22); }
-  if (e.e === 'point') { beep(520, 0.5, 'square', 0.12, 500); burst(e.x, e.y, e.z, TEAM[e.team], 60); }
+  if (e.e === 'point') { beep(520, 0.5, 'square', 0.12, 500); burst(e.x, e.y, e.z, TEAM[e.team], 60); arena.festejar(); }
   if (e.e === 'go') beep(880, 0.2, 'square', 0.1);
 }
 
@@ -265,7 +254,7 @@ function makeLabel(p) {
   c.strokeText(text, 128, 26, 250); c.fillText(text, 128, 26, 250);
   const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace;
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthTest: false, sizeAttenuation: false, fog: false, opacity: p.name ? 1 : 0.8 }));
-  sp.scale.set(0.165, 0.031, 1); sp.renderOrder = 10; scene.add(sp);
+  sp.scale.set(0.165, 0.031, 1); sp.renderOrder = 10; sp.layers.set(1); scene.add(sp);
   return sp;
 }
 
@@ -288,8 +277,8 @@ function setup(g, myIds) {
   meshes = g.planes.map(p => { const m = planeMesh(p.team, myIds.includes(p.id), p.skin); scene.add(m.g); return m; });
   labels.forEach(l => { scene.remove(l); l.material.map.dispose(); l.material.dispose(); });
   labels = myIds.length || mode === 'replay' ? g.planes.map(makeLabel) : [];
-  setMap(scene, g.cfg.map);
-  cams = (myIds.length ? myIds : [null]).map(() => new THREE.PerspectiveCamera(68, 1, 0.5, 400));
+  cenario(g.cfg.map); efeitos.limpar();
+  cams = (myIds.length ? myIds : [null]).map(() => new THREE.PerspectiveCamera(68, 1, 0.5, 900));
   cams.forEach((c, i) => { const p = g.planes[myIds[i] ?? 0]; c.position.set(p.x, 14, p.z - sideOf(p.team) * 14); });
   $('p2name').hidden = $('boost2').hidden = myIds.length < 2;
   keys.clear(); pressed.clear();
@@ -751,26 +740,27 @@ function showPreview() {
   editingShown = editing;
   preview.g.position.set(0, 60, 0); preview.g.scale.setScalar(1.6); scene.add(preview.g);
 }
+let foto = null; // só para as imagens de teste: câmera parada [posição, alvo]
 let prevT = performance.now();
-/* PC fraco: se o jogo ficar abaixo de ~45 quadros por segundo, reduz a resolução aos poucos */
-let slowSum = 0, slowN = 0, quality = Math.min(devicePixelRatio, 1.5);
+/* a cada 3 s informa o tempo médio de quadro; no automático a qualidade desce sozinha em PC fraco */
+let slowSum = 0, slowN = 0, nextFrame = 0;
 function watchQuality(ms) {
   if (document.hidden || ms > 250) return; // aba em segundo plano não conta
   slowSum += ms; slowN++;
   if (slowSum < 3000) return;
-  if (slowSum / slowN > 22 && quality > 0.7) { quality = Math.max(0.7, quality * 0.8); renderer.setPixelRatio(quality); renderer.setSize(innerWidth, innerHeight); }
-  slowSum = slowN = 0;
+  cfgVideo.medir(slowSum / slowN); slowSum = slowN = 0;
 }
 function frame(now) {
   requestAnimationFrame(frame);
   tick();
+  if (fpsMax) { if (now < nextFrame - 1) return; nextFrame = Math.max(now, nextFrame + 1000 / fpsMax); }
   watchQuality(now - prevT);
   const dt = Math.min(0.05, (now - prevT) / 1000);
   if (mode === 'replay') applyReplay(Math.min(0.25, (now - prevT) / 1000));
   prevT = now;
   const g = game;
   if (!g) return;
-  updateMap(dt, now);
+  tempo.value += dt; updateMap(dt, now);
   const b = g.ball, k = mode === 'client' ? Math.min(1, dt * 18) : 1;
   ballMesh.position.lerp(tmp.set(b.x, b.y, b.z), k);
   if (ballMesh.position.distanceTo(tmp) > 10) ballMesh.position.copy(tmp);
@@ -792,16 +782,13 @@ function frame(now) {
   const end = path[path.length - 1];
   landing.visible = !!end;
   if (end) { landing.position.set(end.x, 0.08, end.z); landing.scale.setScalar(1 + Math.sin(now / 120) * 0.1); }
-  for (let i = sparks.length - 1; i >= 0; i--) {
-    const s = sparks[i]; s.t -= dt; s.v.y -= 20 * dt; s.m.position.addScaledVector(s.v, dt);
-    if (s.t <= 0) { scene.remove(s.m); s.m.geometry.dispose(); s.m.material.dispose(); sparks.splice(i, 1); }
-  }
-  const w = innerWidth / cams.length;
-  renderer.setScissorTest(true);
-  cams.forEach((cam, i) => {
+  efeitos.animar(dt, meshes, g.planes);
+  arena.animar(dt, bp, meshes.map(m => m.g.position));
+  { const garage = (mode === 'menu' || mode === 'lobby') && $('pause').hidden; if (garage) gfx.foco(0, 60, 0, 9); else gfx.foco(0, 0, 0, 66); }
+  gfx.desenhar(cams.length, i => {
+    const cam = cams[i];
     const garage = (mode === 'menu' || mode === 'lobby') && $('pause').hidden;
     if (preview) preview.g.visible = stage.visible = garage;
-    labels.forEach((l, j) => l.visible = !garage && j !== mine[i]); // o próprio nome não aparece
     if (garage) {
       const custom = !$('custom').hidden && !$('menu').hidden, t = custom ? tab : '';
       preview.g.rotation.y = t === 'cockpit' ? Math.sin(now / 1300) * 0.9 : t === 'turbo' || t === 'ring' ? Math.PI * 0.68 + Math.sin(now / 1500) * 0.35 : 0.6 + now / 2600;
@@ -833,9 +820,9 @@ function frame(now) {
         cam.userData.yaw = Math.atan2(bp.x - pos.x, bp.z - pos.z); cam.userData.pitch = 0; cam.userData.blend = 0;
       }
     }
-    renderer.setViewport(i * w, 0, w, innerHeight); renderer.setScissor(i * w, 0, w, innerHeight);
-    renderer.render(scene, cam);
-  });
+    if (foto) { cam.position.set(...foto[0]); cam.lookAt(...foto[1]); }
+    return cam;
+  }, i => { const garage = (mode === 'menu' || mode === 'lobby') && $('pause').hidden; labels.forEach((l, j) => l.visible = !garage && j !== mine[i]); }); // o próprio nome não aparece
   if (video) videoFrame(g);
   if (rp) replayBar();
   drawAim();
@@ -1060,6 +1047,7 @@ $('name').value = store.get('name', '');
 // na página publicada a conexão direta entre jogadores é bloqueada: esconde o online
 if (window.claude) { $('netbox').hidden = true; $('noonline').hidden = false; $('go-play').hidden = true; }
 drawProfile();
+aplicarVideo(cfgVideo.atual);
 leave();
-window.__avolei = { get game() { return game; }, get mode() { return mode; }, music };
+window.__avolei = { get game() { return game; }, get mode() { return mode; }, music, video: cfgVideo, info: renderer.info, scene, set foto(f) { foto = f; } };
 requestAnimationFrame(frame);
