@@ -14,9 +14,17 @@ export function makeGame(cfg) {
   for (let team = 0; team < 2; team++)
     for (let i = 0; i < g.cfg.size; i++)
       g.planes.push({ id: g.planes.length, team, slot: i, human: null, x: 0, y: 6, z: 0, yaw: 0, pitch: 0, roll: 0,
-        speed: 14, vx: 0, vy: 0, vz: 0, boost: 100, boosting: false, dashT: 0, dashCd: 0, hitCd: 0, ai: {} });
+        speed: 14, vx: 0, vy: 0, vz: 0, boost: 100, boosting: false, dashT: 0, dashCd: 0, hitCd: 0, ai: {}, name: '', st: [0, 0, 0] }); // st: toques, cortadas, pontos
   resetPositions(g);
   return g;
+}
+
+/** partida sem bots: ficam só os aviões com jogador */
+export function removeBots(g) {
+  g.planes = g.planes.filter(p => p.human);
+  g.planes.forEach((p, i) => p.id = i);
+  if (!g.planes.some(p => p.team === g.serveTo)) { g.serveTo = 1 - g.serveTo; resetPositions(g); }
+  if (new Set(g.planes.map(p => p.team)).size < 2) g.cfg.target = 99; // treino livre
 }
 
 export function resetPositions(g) {
@@ -122,13 +130,18 @@ function hit(g, p) {
   }
   if (g.side !== p.team) { g.side = p.team; g.touches = 0; }
   g.touches++;
+  g.last = p.id; p.st[0]++; if (smash) p.st[1]++;
   g.events.push({ e: smash ? 'smash' : 'hit', x: b.x, y: b.y, z: b.z, team: p.team });
   if (g.cfg.touchRule && g.touches > 3) point(g, 1 - p.team, '4 TOQUES!');
 }
 
 function point(g, team, why) {
   g.score[team]++;
+  const scorer = g.planes[g.last];
+  if (scorer?.team === team) scorer.st[2]++;
+  g.last = -1;
   g.serveTo = 1 - team;
+  if (!g.planes.some(p => p.team === g.serveTo)) g.serveTo = team; // treino sem adversário
   g.msg = why;
   const [a, b] = g.score;
   if (Math.max(a, b) >= g.cfg.target && Math.abs(a - b) >= 2) {

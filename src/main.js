@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Peer } from 'peerjs';
-import { A, makeGame, step, predict, sideOf, forward } from './sim.js';
+import { A, makeGame, removeBots, step, predict, sideOf, forward } from './sim.js';
 import { TEAM, COLORS, DECALS, COCKPITS, DEFAULT_SKIN, cleanSkin, decalCanvas, planeMesh, disposeObject, hexCss } from './skins.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { buildBall, buildNet } from './court.js';
@@ -163,11 +163,9 @@ addEventListener('blur', () => keys.clear());
 addEventListener('mousedown', e => {
   if (capture) { e.preventDefault(); e.stopPropagation(); setBind('Mouse' + e.button); return; }
   if (e.target !== $('c') || !playing()) return;
-  if (mouseMode()) {
-    if (e.button === 1) e.preventDefault();
-    if (!locked() && game.state !== 'over') { lockMouse(); return; } // o primeiro clique só prende o mouse
-    if (e.button === 1 && !Object.values(binds[0]).includes('Mouse1')) toggleCam(0);
-  }
+  if (e.button === 1) e.preventDefault();
+  if (!locked() && game.state !== 'over') { lockMouse(); return; } // o primeiro clique só prende o mouse
+  if (mouseMode() && e.button === 1 && !Object.values(binds[0]).includes('Mouse1')) toggleCam(0);
   onKey('Mouse' + e.button);
 }, true);
 addEventListener('mouseup', e => keys.delete('Mouse' + e.button));
@@ -200,60 +198,54 @@ function readInput(idx, solo) {
   return i;
 }
 
-/* ---------- mouse (estilo simulador de combate): o mouse aponta, o avião segue a mira ----------
-   Câmera na bola: a mira anda pela tela. Câmera livre: o mouse gira a câmera e o avião vai para onde ela olha. */
-let ctrl = store.get('ctrl', 'keys'), sens = +store.get('sens', 100), unlockedAt = 0;
-const aim = { x: 0, y: 0, yaw: 0, pitch: 0 };
+/* ---------- mouse: move só a mira; a câmera fica na bola ou atrás do avião, nunca gira com o mouse ----------
+   Durante a partida o cursor fica preso e invisível (em qualquer modo de controle). */
+let ctrl = store.get('ctrl', 'keys'), sens = +store.get('sens', 100), unlockedAt = 0, lockedAt = 0;
+const aim = { x: 0, y: 0 };
 const mouseMode = () => ctrl === 'mouse';
 const locked = () => document.pointerLockElement === $('c');
 function lockMouse() {
-  if (!mouseMode() || locked()) return;
+  if (locked()) return;
   try { $('c').requestPointerLock()?.catch?.(() => { }); } catch { } // sem gesto do jogador o navegador recusa: aí é só clicar
 }
 function freeLock() { if (document.pointerLockElement) document.exitPointerLock(); }
-function resetAim(p) { aim.x = aim.y = aim.pitch = 0; aim.yaw = p.yaw; }
+function resetAim() { aim.x = aim.y = 0; }
 document.addEventListener('pointerlockchange', () => {
+  if (locked()) lockedAt = performance.now();
   // com o mouse preso, o Esc só solta o mouse: abre o menu de pausa junto
-  if (!locked() && mouseMode() && playing() && game.state !== 'over') { unlockedAt = performance.now(); $('pause').hidden = false; keys.clear(); }
+  if (!locked() && playing() && game.state !== 'over') { unlockedAt = performance.now(); $('pause').hidden = false; keys.clear(); }
 });
 addEventListener('mousemove', e => {
-  if (!locked() || !playing()) return;
+  // ao prender o mouse o navegador às vezes manda um salto falso: ignora os primeiros instantes
+  if (!locked() || !playing() || !mouseMode() || performance.now() - lockedAt < 150) return;
   const s = sens / 100;
-  if (camOn[0]) {
-    aim.x = Math.max(-0.95, Math.min(0.95, aim.x + e.movementX * s * 2 * cams.length / innerWidth));
-    aim.y = Math.max(-0.95, Math.min(0.95, aim.y - e.movementY * s * 2 / innerHeight * (invert ? -1 : 1)));
-  } else {
-    aim.yaw -= e.movementX * s * 0.0025;
-    aim.pitch = Math.max(-1.15, Math.min(1.15, aim.pitch - e.movementY * s * 0.0025 * (invert ? -1 : 1)));
-  }
+  aim.x = Math.max(-0.95, Math.min(0.95, aim.x + e.movementX * s * 2 * cams.length / innerWidth));
+  aim.y = Math.max(-0.95, Math.min(0.95, aim.y - e.movementY * s * 2 / innerHeight * (invert ? -1 : 1)));
 });
 const ray = new THREE.Vector3(), goal = new THREE.Vector3();
+const clamp1 = v => Math.max(-1, Math.min(1, v));
 /** transforma a mira em comandos de curva e subida para o avião */
 function mouseSteer() {
   const p = game.planes[mine[0]], cam = cams[0];
-  let yaw = aim.yaw, pitch = aim.pitch;
-  if (camOn[0]) {
-    ray.set(aim.x, aim.y, 0.5).unproject(cam).sub(cam.position).normalize();
-    goal.copy(cam.position).addScaledVector(ray, Math.max(20, cam.position.distanceTo(ballMesh.position)));
-    const dx = goal.x - p.x, dy = goal.y - p.y, dz = goal.z - p.z;
-    yaw = Math.atan2(dx, dz); pitch = Math.atan2(dy, Math.hypot(dx, dz));
-    aim.yaw = yaw; aim.pitch = Math.max(-1.15, Math.min(1.15, pitch)); // ao soltar a câmera, continua de onde estava
-  }
+  // câmera para a frente: a mira funciona como um manche (quanto mais longe do centro, mais vira)
+  if (!camOn[0]) return { turn: clamp1(aim.x * 2), climb: clamp1(aim.y * 1.8) };
+  // câmera na bola: o avião voa para o ponto da tela onde a mira está
+  ray.set(aim.x, aim.y, 0.5).unproject(cam).sub(cam.position).normalize();
+  goal.copy(cam.position).addScaledVector(ray, Math.max(20, cam.position.distanceTo(ballMesh.position)));
+  const dx = goal.x - p.x, dy = goal.y - p.y, dz = goal.z - p.z;
+  const yaw = Math.atan2(dx, dz), pitch = Math.atan2(dy, Math.hypot(dx, dz));
   const err = Math.atan2(Math.sin(yaw - p.yaw), Math.cos(yaw - p.yaw));
-  return { turn: Math.max(-1, Math.min(1, -err * 3)), climb: Math.max(-1, Math.min(1, pitch / 1.15)) };
+  return { turn: clamp1(-err * 3), climb: clamp1(pitch / 1.15) };
 }
-const marker = new THREE.Vector3();
 function drawAim() {
-  const on = mouseMode() && playing() && game.state !== 'over';
-  $('aim').hidden = $('nose').hidden = !on;
-  if (!on) return;
-  const cam = cams[0], w = innerWidth / cams.length, p = game.planes[mine[0]], pos = meshes[mine[0]].g.position;
-  cam.updateMatrixWorld();
-  const place = (el, x, y) => { el.style.left = (x + 1) / 2 * w + 'px'; el.style.top = (1 - y) / 2 * innerHeight + 'px'; };
-  const project = (el, f) => { marker.set(pos.x + f.x * 24, pos.y + f.y * 24, pos.z + f.z * 24).project(cam); el.hidden = marker.z > 1; place(el, marker.x, marker.y); };
-  project($('nose'), forward(p));
-  if (camOn[0]) place($('aim'), aim.x, aim.y); else project($('aim'), forward(aim));
+  const inGame = playing() && game.state !== 'over';
+  document.body.classList.toggle('playing', inGame);
+  $('aim').hidden = !inGame || !mouseMode();
+  if ($('aim').hidden) return;
+  $('aim').style.left = (aim.x + 1) / 2 * innerWidth / cams.length + 'px';
+  $('aim').style.top = (1 - aim.y) / 2 * innerHeight + 'px';
 }
+addEventListener('beforeunload', e => { if ((mode === 'local' || mode === 'host' || mode === 'client') && game.state !== 'over') { e.preventDefault(); e.returnValue = ''; } });
 
 /* ---------- partida ---------- */
 const skins = [null, null]; // vale mesmo se o navegador não guardar dados
@@ -278,19 +270,79 @@ function setup(g, myIds) {
   $('p2name').hidden = $('boost2').hidden = myIds.length < 2;
   keys.clear(); pressed.clear();
   resize();
-  if (myIds.length) { resetAim(g.planes[myIds[0]]); lockMouse(); }
+  $('end').hidden = true; endShown = false; overAt = 0;
+  if (myIds.length) { resetAim(); lockMouse(); }
 }
 function show(id) { for (const s of ['menu', 'lobby']) $(s).hidden = s !== id; $('pause').hidden = true; $('hud').hidden = id !== null; capture = null; }
+let lastTwo = false;
 function startLocal(two) {
-  const o = opts('b');
-  const g = makeGame(o);
-  g.planes[0].human = 'p1'; g.planes[0].skin = mySkin(0);
+  lastTwo = two;
+  const o = opts('b'), bots = o.diff >= 0;
+  const g = makeGame({ ...o, diff: Math.max(0, o.diff) });
+  Object.assign(g.planes[0], { human: 'p1', name: myName(), skin: mySkin(0) });
   const ids = [0];
   if (two) { // coop: mesmo time se houver vaga; senão, um contra o outro
     const id = $('vs2').value === 'coop' && o.size > 1 ? 1 : o.size;
-    g.planes[id].human = 'p2'; g.planes[id].skin = mySkin(1); ids.push(id);
+    Object.assign(g.planes[id], { human: 'p2', name: 'Jogador 2', skin: mySkin(1) }); ids.push(id);
   }
-  mode = 'local'; show(null); setup(g, ids);
+  const me = ids.map(i => g.planes[i]);
+  if (!bots) removeBots(g);
+  mode = 'local'; show(null); setup(g, me.map(p => p.id));
+}
+const myName = () => $('name').value.trim() || 'Piloto';
+
+/* ---------- classificação (guardada neste navegador; só conta partidas da fila) ---------- */
+const rank = { mmr: +store.get('mmr', 1000), w: +store.get('w', 0), l: +store.get('l', 0) };
+const TIERS = [[0, 'Bronze', '#c98b5a'], [900, 'Prata', '#c9d3e0'], [1100, 'Ouro', '#ffd24a'], [1300, 'Platina', '#6fe3d0'], [1500, 'Diamante', '#6fb0ff'], [1700, 'Campeão', '#d08bff']];
+const tier = () => TIERS.filter(t => rank.mmr >= t[0]).pop();
+function record(win) {
+  const delta = win ? 25 : -20;
+  rank.mmr = Math.max(0, rank.mmr + delta); rank[win ? 'w' : 'l']++;
+  for (const k of ['mmr', 'w', 'l']) store.set(k, rank[k]);
+  drawProfile();
+  return delta;
+}
+function drawProfile() {
+  const [, name, color] = tier();
+  $('tier').textContent = name; $('tier').style.color = color;
+  $('rankinfo').textContent = `${rank.mmr} pts · ${rank.w} vitórias · ${rank.l} derrotas`;
+}
+
+/* ---------- fim de partida ---------- */
+function showEnd(g) {
+  endShown = true;
+  const two = mine.length > 1, myTeam = g.planes[mine[0]].team, win = two ? true : g.winner === myTeam;
+  const el = $('end'); el.hidden = false;
+  el.className = 'screen ' + (two ? 'win' : win ? 'win' : 'loss');
+  $('endtitle').textContent = two ? `${g.winner ? 'LARANJA' : 'AZUL'} VENCEU!` : win ? 'VITÓRIA!' : 'DERROTA';
+  $('es0').textContent = g.score[0]; $('es1').textContent = g.score[1];
+  const value = p => p.st[2] * 100 + p.st[1] * 30 + p.st[0] * 10;
+  const mvp = g.planes.reduce((a, p) => value(p) > value(a) ? p : a);
+  const rows = $('endrows'); rows.textContent = '';
+  for (const p of [...g.planes].sort((a, b) => (b.team === g.winner) - (a.team === g.winner) || value(b) - value(a))) {
+    const tr = document.createElement('tr'); tr.className = 't' + p.team + (mine.includes(p.id) ? ' me' : '');
+    for (const text of [(p === mvp && value(p) ? '★ ' : '') + (p.name || 'Bot'), p.st[2], p.st[1], p.st[0]]) { const td = document.createElement('td'); td.textContent = text; tr.append(td); }
+    rows.append(tr);
+  }
+  $('endrank').textContent = '';
+  if (g.cfg.mm) { const d = record(win); $('endrank').textContent = `${d > 0 ? '+' : ''}${d} pts · ${tier()[1]} (${rank.mmr})`; }
+  $('again').hidden = mode === 'client' && !g.cfg.mm;
+  $('again').textContent = g.cfg.mm ? 'Procurar nova partida' : mode === 'local' ? 'Jogar de novo' : 'Revanche';
+  $('endwait').textContent = mode === 'client' && !g.cfg.mm ? 'O anfitrião pode pedir revanche.' : '';
+  const confetti = $('confetti'); confetti.textContent = '';
+  if (win) for (let i = 0; i < 70; i++) {
+    const c = document.createElement('i');
+    c.style.cssText = `left:${Math.random() * 100}%;background:hsl(${Math.random() * 360} 85% 62%);animation-delay:${Math.random() * 2}s;animation-duration:${2.5 + Math.random() * 2}s`;
+    confetti.append(c);
+  }
+  [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => beep(win ? f : 440 - i * 60, 0.3, 'triangle', 0.2), i * 140));
+}
+function again() {
+  if (!endShown) return;
+  const size = game.cfg.mm;
+  if (size) { leave(); findMatch(size); }
+  else if (mode === 'local') startLocal(lastTwo);
+  else if (mode === 'host') { mode = 'lobby'; startOnline(); }
 }
 
 /* ---------- rede (anfitrião manda o estado; os outros mandam os comandos) ---------- */
@@ -302,10 +354,14 @@ function peerOpts() { // ?server=host:porta permite usar um servidor PeerJS pró
   const [host, port] = s.split(':');
   return { host, port: +port, path: '/', secure: false };
 }
-const PREFIX = 'avolei-v1-';
-function netError(text) { leave(); screen('online'); $('err').textContent = text; }
+const PREFIX = 'avolei-v2-'; // muda quando versões antigas não podem jogar com as novas
+function netError(text) { leave(); screen('private'); $('err').textContent = text; }
 function leave() {
   freeLock();
+  // abandonar partida da fila conta como derrota
+  if (game?.cfg.mm && !endShown && (mode === 'host' || mode === 'client')) record(game.state === 'over' && mine.length ? game.winner === game.planes[mine[0]].team : false);
+  const q = mm; mm = null; q?.beacon?.destroy(); q?.probe?.destroy();
+  document.body.classList.remove('playing'); $('end').hidden = true; $('queue').hidden = true;
   const p = peer; peer = null; conns = []; hostConn = null; lobby = []; netInputs = {};
   p?.destroy();
   mode = 'menu'; show('menu'); screen('home');
@@ -326,24 +382,24 @@ function syncLobby() {
   conns.forEach((c, i) => c.send({ k: 'lobby', list, you: i + 1 }));
 }
 function hostRoom() {
-  netName = $('name').value.trim() || 'Piloto'; store.set('name', netName);
-  $('err').textContent = 'Criando sala…';
+  netName = myName(); store.set('name', netName);
+  $('err').textContent = mm ? '' : 'Criando sala…';
   code = Array.from({ length: 5 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.random() * 31 | 0]).join('');
   peer = new Peer(PREFIX + code, peerOpts());
-  peer.on('open', () => { $('err').textContent = ''; mode = 'lobby'; lobby = []; lobby.hostTeam = 0; show('lobby'); syncLobby(); });
+  peer.on('open', () => { $('err').textContent = ''; mode = 'lobby'; lobby = []; lobby.hostTeam = 0; if (!mm) show('lobby'); syncLobby(); });
   peer.on('error', e => netError('Falha de conexão (' + e.type + '). Confira a internet e tente de novo.'));
   peer.on('connection', c => {
     c.on('data', d => {
       c.seen = performance.now();
       if (!d || typeof d !== 'object') return;
       if (d.k === 'hi') {
-        if (mode !== 'lobby' || conns.length >= 5) { c.send({ k: 'no', why: mode !== 'lobby' ? 'A partida já começou.' : 'Sala cheia.' }); return; }
+        if (mode !== 'lobby' || conns.length >= (mm ? mm.size * 2 : 6) - 1) { c.send({ k: 'no', why: mode !== 'lobby' ? 'A partida já começou.' : 'Sala cheia.' }); return; }
         c.pname = String(d.name).slice(0, 14); c.skin = cleanSkin(d.skin);
         const n = [0, 1].map(t => roster().filter(x => x.team === t).length);
         c.team = n[1] <= n[0] ? 1 : 0;
         conns.push(c); syncLobby();
       }
-      if (d.k === 'team' && mode === 'lobby' && canJoin(1 - c.team)) { c.team = 1 - c.team; syncLobby(); }
+      if (d.k === 'team' && !mm && mode === 'lobby' && canJoin(1 - c.team)) { c.team = 1 - c.team; syncLobby(); }
       if (d.k === 'in' && c.pid !== undefined) {
         const prev = netInputs[c.pid], i = d.i || {};
         netInputs[c.pid] = { turn: +i.turn || 0, climb: +i.climb || 0, boost: !!i.boost, brake: !!i.brake, dash: !!i.dash || !!prev?.dash };
@@ -360,45 +416,116 @@ function drop_(c) {
   c.close();
 }
 let lastSnap = 0;
-function joinRoom() {
-  netName = $('name').value.trim() || 'Piloto'; store.set('name', netName);
-  code = $('joincode').value.trim().toUpperCase();
+function joinRoom(room) {
+  netName = myName(); store.set('name', netName);
+  code = room || $('joincode').value.trim().toUpperCase();
   if (code.length !== 5) { $('err').textContent = 'Digite o código de 5 caracteres.'; return; }
-  $('err').textContent = 'Conectando…';
-  peer = new Peer(peerOpts());
-  const fail = setTimeout(() => { if (mode === 'menu' && peer) netError('Não consegui conectar. Confira o código; algumas redes bloqueiam conexão direta.'); }, 15000);
-  peer.on('error', e => netError(e.type === 'peer-unavailable' ? 'Sala não encontrada.' : 'Falha de conexão (' + e.type + ').'));
-  peer.on('open', () => {
-    const c = peer.connect(PREFIX + code, { serialization: 'json' });
+  $('err').textContent = mm ? '' : 'Conectando…';
+  const me = peer = new Peer(peerOpts());
+  // na fila, qualquer falha só recomeça a busca
+  const failed = text => { if (peer !== me) return; if (mm) retry(); else netError(text); };
+  const fail = setTimeout(() => { if (peer === me && mode === 'menu') failed('Não consegui conectar. Confira o código; algumas redes bloqueiam conexão direta.'); }, 12000);
+  me.on('error', e => failed(e.type === 'peer-unavailable' ? 'Sala não encontrada.' : 'Falha de conexão (' + e.type + ').'));
+  me.on('open', () => {
+    const c = me.connect(PREFIX + code, { serialization: 'json' });
     hostConn = c;
     c.on('open', () => c.send({ k: 'hi', name: netName, skin: mySkin(0) }));
-    c.on('close', () => { if (peer) netError('O anfitrião saiu da sala.'); });
+    c.on('close', () => {
+      if (peer !== me) return;
+      if (mode === 'client' && game.state === 'over') { $('again').hidden = !game.cfg.mm; $('endwait').textContent = 'O anfitrião saiu.'; return; }
+      failed('O anfitrião saiu da sala.');
+    });
     c.on('data', d => {
+      if (peer !== me) return;
       clearTimeout(fail);
-      if (d.k === 'no') netError(d.why);
-      if (d.k === 'lobby') { $('err').textContent = ''; mode = 'lobby'; show('lobby'); drawLobby(d.list, code, false); }
-      if (d.k === 'start') { lastSnap = performance.now(); mode = 'client'; show(null); setup(d.g, [d.you]); }
+      if (d.k === 'no') failed(d.why);
+      if (d.k === 'lobby') { $('err').textContent = ''; mode = 'lobby'; if (!mm) { show('lobby'); drawLobby(d.list, code, false); } }
+      if (d.k === 'mm' && mm) { mm.n = d.n; mm.left = d.left; }
+      if (d.k === 'start') { lastSnap = performance.now(); mm = null; $('queue').hidden = true; mode = 'client'; show(null); setup(d.g, [d.you]); }
       if (d.k === 's' && mode === 'client') { lastSnap = performance.now(); applySnap(d); }
     });
   });
 }
+
+/* ---------- fila de partidas ----------
+   Não há servidor próprio: quem chega primeiro "segura" um endereço fixo da fila, abre uma sala
+   e informa o código dela a quem chegar depois. Ao começar a partida o endereço é liberado. */
+let mm = null;
+function findMatch(size) {
+  if (peer || mm) return;
+  mm = { size, t0: performance.now(), n: 1, left: 0, at: 0 };
+  screen('home'); $('queue').hidden = false; drawQueue();
+  seek();
+}
+function retry() {
+  const q = mm; if (!q) return;
+  q.probe?.destroy(); q.beacon?.destroy(); q.probe = q.beacon = null; q.n = 1; q.at = q.left = 0;
+  const p = peer; peer = null; conns = []; hostConn = null; p?.destroy(); mode = 'menu';
+  setTimeout(() => { if (mm === q && !peer && !q.probe && !q.beacon) seek(); }, 600 + Math.random() * 1500);
+}
+function seek() {
+  const q = mm, probe = q.probe = new Peer(peerOpts()), id = PREFIX + 'fila-' + q.size;
+  const alive = () => mm === q && q.probe === probe;
+  const timer = setTimeout(() => { if (alive()) retry(); }, 8000);
+  const done = () => { clearTimeout(timer); q.probe = null; probe.destroy(); };
+  probe.on('open', () => {
+    const c = probe.connect(id, { serialization: 'json' });
+    c.on('data', d => { if (alive() && d.k === 'room') { done(); joinRoom(d.code); } });
+  });
+  probe.on('error', e => {
+    if (!alive()) return;
+    if (e.type === 'peer-unavailable') { done(); openBeacon(); } // ninguém na fila: eu espero
+    else { clearTimeout(timer); netError('Falha na fila (' + e.type + '). Confira a internet.'); }
+  });
+}
+function openBeacon() {
+  const q = mm, b = q.beacon = new Peer(PREFIX + 'fila-' + q.size, peerOpts());
+  b.on('open', () => { if (mm === q) hostRoom(); });
+  b.on('connection', c => c.on('open', () => {
+    const send = () => { if (mm !== q || !c.open) return; if (mode === 'lobby') c.send({ k: 'room', code }); else setTimeout(send, 300); };
+    send();
+  }));
+  b.on('error', e => { if (mm === q && q.beacon === b && e.type === 'unavailable-id') retry(); });
+}
+function drawQueue() {
+  const sec = Math.floor((performance.now() - mm.t0) / 1000), full = mm.size * 2;
+  $('qtitle').textContent = mm.left ? 'Partida encontrada!' : `Procurando partida ${mm.size}v${mm.size}…`;
+  $('qinfo').textContent = mm.left ? `${mm.n} de ${full} jogadores · começa em ${mm.left} s${mm.n < full ? ' (bots completam)' : ''}` : `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')} na fila`;
+}
+setInterval(() => {
+  if (!mm) return;
+  if (mm.beacon && mode === 'lobby') {
+    conns.filter(c => !c.open).forEach(drop_);
+    const n = conns.length + 1, now = performance.now(), full = mm.size * 2;
+    if (n < 2) mm.at = 0;
+    else {
+      mm.at ||= now + 15000; // com 2 já há partida; espera um pouco por mais gente
+      if (n >= full) mm.at = Math.min(mm.at, now + 3000);
+    }
+    mm.n = n; mm.left = mm.at ? Math.max(1, Math.ceil((mm.at - now) / 1000)) : 0;
+    conns.forEach(c => c.send({ k: 'mm', n, left: mm.left }));
+    if (mm.at && now >= mm.at) { startOnline(); return; }
+  }
+  drawQueue();
+}, 500);
 function startOnline() {
   if (mode !== 'lobby') return;
   conns.filter(c => !c.open).forEach(drop_); // quem caiu na sala de espera não ocupa vaga
-  const o = opts('o');
-  const humans = [{ c: null, team: lobby.hostTeam ? 1 : 0, name: 'host', skin: mySkin(0) },
-    ...conns.map(c => ({ c, team: c.team ? 1 : 0, name: c.pname || 'Piloto', skin: c.skin }))];
+  const q = mm, o = q ? { map: pickMap('random'), size: q.size, target: 7, diff: 1, touchRule: true, mm: q.size } : opts('o');
+  const bots = o.diff >= 0; o.diff = Math.max(0, o.diff);
+  const humans = [{ c: null, team: lobby.hostTeam ? 1 : 0, key: 'host', name: netName, skin: mySkin(0) },
+    ...conns.map(c => ({ c, team: c.team ? 1 : 0, key: c.pname || 'Piloto', name: c.pname || 'Piloto', skin: c.skin }))];
   o.size = Math.max(+o.size || 2, ...[0, 1].map(t => humans.filter(h => h.team === t).length));
   const g = makeGame(o);
-  let myId = 0;
   for (const h of humans) {
     // nunca fica sem avião: se o time estiver cheio, senta em qualquer vaga livre
-    const p = g.planes.find(p => p.team === h.team && !p.human) || g.planes.find(p => !p.human);
-    if (!p) continue;
-    p.human = h.name; p.skin = h.skin;
-    if (h.c) h.c.pid = p.id; else myId = p.id;
+    h.p = g.planes.find(p => p.team === h.team && !p.human) || g.planes.find(p => !p.human);
+    if (h.p) Object.assign(h.p, { human: h.key, name: h.name, skin: h.skin });
   }
-  netInputs = {}; mode = 'host'; show(null); setup(g, [myId]);
+  if (!bots) removeBots(g);
+  humans.forEach(h => { if (h.c) h.c.pid = h.p?.id; });
+  if (q) { mm = null; q.beacon?.destroy(); $('queue').hidden = true; } // libera a fila para os próximos
+  netInputs = {}; outEvents = []; mode = 'host'; show(null); setup(g, [humans[0].p.id]);
   conns.forEach(c => { c.seen = performance.now(); c.send({ k: 'start', g, you: c.pid }); });
 }
 const r2 = v => Math.round(v * 100) / 100;
@@ -406,7 +533,7 @@ function snapshot() {
   const b = game.ball;
   return {
     k: 's', b: [b.x, b.y, b.z, b.vx, b.vy, b.vz].map(r2),
-    p: game.planes.map(p => [p.x, p.y, p.z, p.yaw, p.pitch, p.roll, p.vx, p.vy, p.vz, p.boost, p.boosting ? 1 : 0].map(r2)),
+    p: game.planes.map(p => [p.x, p.y, p.z, p.yaw, p.pitch, p.roll, p.vx, p.vy, p.vz, p.boost, p.boosting ? 1 : 0].map(r2)), ps: game.planes.map(p => p.st),
     sc: game.score, st: game.state, tm: r2(game.timer), tc: game.touches, sd: game.side, w: game.winner, m: game.msg
   };
 }
@@ -415,6 +542,7 @@ function applySnap(d) {
   const g = game;
   [g.ball.x, g.ball.y, g.ball.z, g.ball.vx, g.ball.vy, g.ball.vz] = d.b;
   d.p.forEach((a, i) => { const p = g.planes[i];[p.x, p.y, p.z, p.yaw, p.pitch, p.roll, p.vx, p.vy, p.vz, p.boost, p.boosting] = a; });
+  d.ps?.forEach((a, i) => g.planes[i].st = a);
   g.score = d.sc; g.state = d.st; g.timer = d.tm; g.touches = d.tc; g.side = d.sd; g.winner = d.w; g.msg = d.m;
   (d.ev || []).forEach(fx);
 }
@@ -428,7 +556,7 @@ function tick() {
   acc += Math.min(0.25, (now - last) / 1000); last = now;
   // queda sem aviso: quem ficar mudo sai da partida
   if (mode === 'host') conns.forEach(c => { if (c.pid !== undefined && now - (c.seen || 0) > 8000) drop_(c); });
-  if (mode === 'client' && now - lastSnap > 6000) { netError('Perdi a conexão com o anfitrião.'); return; }
+  if (mode === 'client' && game.state !== 'over' && now - lastSnap > 6000) { netError('Perdi a conexão com o anfitrião.'); return; }
   const paused = mode === 'local' && !$('pause').hidden;
   while (acc >= 1 / 60) {
     acc -= 1 / 60; sendAcc += 1 / 60;
@@ -465,12 +593,20 @@ try {
 
 /* ---------- desenho ---------- */
 const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
-let lastState = '';
-let preview = null;
+let lastState = '', endShown = false, overAt = 0;
+let preview = null, editingShown = 0;
+const stage = new THREE.Group(); // plataforma do avião no menu
+{
+  add(new THREE.CylinderGeometry(5.6, 6.2, 0.5, 48), mat(0x1a2450), 0, 0, 0, stage);
+  add(new THREE.TorusGeometry(5.6, 0.09, 8, 64), glow(0x4fa0ff), 0, 0.28, 0, stage).rotation.x = Math.PI / 2;
+  add(new THREE.TorusGeometry(4.2, 0.05, 8, 64), glow(0xff8a2a), 0, 0.28, 0, stage).rotation.x = Math.PI / 2;
+  stage.position.set(0, 57.4, 0); scene.add(stage);
+}
 function showPreview() {
   if (preview) { scene.remove(preview.g); disposeObject(preview.g); }
   preview = planeMesh(0, false, mySkin(editing));
   preview.g.children.at(-1).visible = false; // sem o marcador de time na vitrine
+  editingShown = editing;
   preview.g.position.set(0, 60, 0); preview.g.scale.setScalar(1.6); scene.add(preview.g);
 }
 let prevT = performance.now();
@@ -518,39 +654,32 @@ function frame(now) {
   const w = innerWidth / cams.length;
   renderer.setScissorTest(true);
   cams.forEach((cam, i) => {
-    const custom = mode === 'menu' && !$('custom').hidden && !$('menu').hidden;
-    if (preview) preview.g.visible = custom;
-    if (custom) {
-      preview.g.rotation.y = tab === 'cockpit' ? Math.sin(now / 1300) * 0.9 : tab === 'turbo' || tab === 'ring' ? Math.PI * 0.68 + Math.sin(now / 1500) * 0.35 : now / 1800;
+    const garage = (mode === 'menu' || mode === 'lobby') && $('pause').hidden;
+    if (preview) preview.g.visible = stage.visible = garage;
+    if (garage) {
+      const custom = !$('custom').hidden && !$('menu').hidden, t = custom ? tab : '';
+      preview.g.rotation.y = t === 'cockpit' ? Math.sin(now / 1300) * 0.9 : t === 'turbo' || t === 'ring' ? Math.PI * 0.68 + Math.sin(now / 1500) * 0.35 : 0.6 + now / 2600;
       preview.prop.rotation.z += dt * 30; preview.anim(now / 1000);
-      preview.flame.visible = tab === 'turbo'; preview.flame.scale.y = 0.8 + Math.random() * 0.4;
-      const zoom = tab === 'cockpit' ? 0.75 : 1;
-      cam.position.set(0, 60 + (tab === 'decal' ? 9 : 4.8) * zoom, (tab === 'decal' ? 8 : 12.5) * zoom);
-      // o avião fica na metade livre da tela, ao lado do painel
-      cam.lookAt(innerWidth > 900 ? -5.5 : 0, innerWidth > 900 ? 60 : 56, 0);
-    } else if (mode === 'menu' || mode === 'lobby') {
-      cam.position.set(Math.sin(now / 9000) * 55, 28, Math.cos(now / 9000) * 55);
-      cam.lookAt(0, 8, 0);
+      preview.flame.visible = t === 'turbo'; preview.flame.scale.y = 0.8 + Math.random() * 0.4;
+      const zoom = t === 'cockpit' ? 0.75 : 1, wide = innerWidth > 900;
+      cam.position.set(0, 60 + (t === 'decal' ? 9 : 4.8) * zoom, (t === 'decal' ? 9 : 13) * zoom * (wide ? 1 : 1.5));
+      // no centro da tela, um pouco para a direita do painel
+      cam.lookAt(wide ? -1.6 : 0, wide ? 60 : 57, 0);
     } else {
       const p = g.planes[mine[i]], pos = meshes[mine[i]].g.position;
       const look = tmp2;
       const ballCam = camOn[i];
-      const freeAim = !ballCam && i === 0 && mouseMode();
-      if (ballCam) look.copy(bp).sub(pos); else { const f = forward(freeAim ? aim : p); look.set(f.x, f.y, f.z); }
+      if (ballCam) look.copy(bp).sub(pos); else { const f = forward(p); look.set(f.x, f.y, f.z); }
       look.y = ballCam ? look.y : look.y * 0.5;
       if (ballCam) look.z += sideOf(p.team) * 5; // evita a câmera girar quando a bola está bem em cima
       const flatLen = Math.hypot(look.x, look.z) || 1;
       // câmera atrás do avião, alinhada com a bola (ou com o nariz)
       tmp.set(pos.x - look.x / flatLen * 13, pos.y + 5.5, pos.z - look.z / flatLen * 13);
       tmp.y = Math.max(2.5, tmp.y - (ballCam ? Math.max(0, look.y) * 0.25 : look.y * 5));
-      const f = freeAim && forward(aim);
-      // câmera livre no mouse: olha exatamente para onde a mira aponta, para ela ficar no centro da tela
-      if (f) tmp.set(pos.x - f.x * 13, Math.max(2.5, pos.y - f.y * 13 + 4), pos.z - f.z * 13);
       cam.position.lerp(tmp, 1 - Math.exp(-dt * 9));
       const near = 8 - cam.position.distanceTo(bp); // a bola não pode tapar a tela
       if (near > 0) cam.position.addScaledVector(tmp.copy(cam.position).sub(bp).normalize(), near);
       if (ballCam) look.copy(bp).lerp(pos, 0.4); else look.set(pos.x + look.x * 10, pos.y + look.y * 10 + 1, pos.z + look.z * 10);
-      if (f) look.set(cam.position.x + f.x * 40, cam.position.y + f.y * 40 - 1.5, cam.position.z + f.z * 40);
       cam.lookAt(look);
     }
     renderer.setViewport(i * w, 0, w, innerHeight); renderer.setScissor(i * w, 0, w, innerHeight);
@@ -560,49 +689,56 @@ function frame(now) {
   hud(g);
 }
 function steerHint() {
-  if (mouseMode()) return !locked() ? 'Clique na tela para controlar com o mouse' : `${camOn[0] ? 'Câmera na bola' : 'Câmera livre'} (${keyName(binds[0].cam)} ou botão do meio) · Clique: golpe · Botão direito: turbo · Esc menu`;
-  return `${camOn[0] ? 'Câmera na bola' : 'Câmera no avião'} (${keyName(binds[0].cam)}) · Esc menu`;
+  if (!locked()) return 'Clique na tela para prender o mouse';
+  const cam = `${camOn[0] ? 'Câmera na bola' : 'Câmera para a frente'} (${keyName(binds[0].cam)})`;
+  return mouseMode() ? `${cam} · Clique: golpe · Botão direito: turbo · Esc menu` : `${cam} · Esc menu`;
 }
 function hud(g) {
-  if (g.state === 'countdown' && lastState !== 'countdown' && mine.length) resetAim(g.planes[mine[0]]);
-  if (g.state === 'over' && locked()) freeLock();
+  if (g.state === 'countdown' && lastState !== 'countdown' && mine.length) resetAim();
+  if (g.state === 'over' && mode !== 'menu' && mode !== 'lobby') {
+    if (locked()) freeLock();
+    overAt ||= performance.now();
+    if (!endShown && performance.now() - overAt > 900) showEnd(g);
+  }
   lastState = g.state;
   if (engine) {
     const p = mode !== 'menu' && mode !== 'lobby' && g.state !== 'over' && $('pause').hidden && g.planes[mine[0]];
     gains.engine.gain.value = p ? audio.engine / 1500 : 0;
     if (p) engine.frequency.value = 45 + Math.hypot(p.vx, p.vy, p.vz) * 3;
   }
-  if (mode === 'menu' || mode === 'lobby') return;
+  if (mode === 'menu' || mode === 'lobby') { document.body.classList.remove('playing'); return; }
   $('s0').textContent = g.score[0]; $('s1').textContent = g.score[1];
   $('touch').textContent = g.cfg.touchRule && g.state === 'play' ? `Toques ${g.side ? 'Laranja' : 'Azul'}: ${g.touches}/3` : '';
   let big = '', small = '';
   if (g.state === 'countdown') { big = String(Math.ceil(g.timer)); small = `${MAPS[g.cfg.map]?.name ?? ''} · Não deixe a bola cair no seu lado`; }
   if (g.state === 'point') { big = 'PONTO ' + (g.serveTo ? 'AZUL' : 'LARANJA'); small = g.msg; }
-  if (g.state === 'over') { big = (g.winner ? 'LARANJA' : 'AZUL') + ' VENCEU!'; small = 'Aperte Esc para voltar ao menu'; }
   $('big').textContent = big; $('small').textContent = small;
-  $('cam').textContent = steerHint();
+  $('cam').textContent = g.state === 'over' ? '' : steerHint();
   mine.forEach((id, i) => $('boost' + (i + 1)).firstElementChild.style.width = g.planes[id].boost + '%');
 }
 
 /* ---------- menus ---------- */
-const SCREENS = ['home', 'bot', 'online', 'custom', 'tutorial', 'options'];
+const SCREENS = ['home', 'play', 'private', 'bot', 'online', 'custom', 'tutorial', 'options'];
 let optionsFromPause = false;
 function screen(id) {
   capture = null; $('err').textContent = '';
   for (const s of SCREENS) $(s).hidden = s !== id;
-  $('menu').classList.toggle('side', id === 'custom');
-  if (id === 'custom') { drawCustom(); showPreview(); }
+  $('menu').classList.toggle('side', id !== 'tutorial' && id !== 'options');
+  if (id !== 'custom') editing = 0;
+  if (id === 'custom') drawCustom();
+  if (!preview || editingShown !== editing || id === 'custom') showPreview();
   if (id === 'tutorial') { page = 0; slide(0); }
   if (id === 'options') drawBinds();
 }
 function back() {
   if (optionsFromPause) { optionsFromPause = false; capture = null; $('menu').hidden = true; $('pause').hidden = false; keys.clear(); return; }
-  screen('home');
+  screen({ bot: 'private', online: 'private' }[SCREENS.find(x => !$(x).hidden)] || 'home');
 }
 function escape() {
   if (performance.now() - unlockedAt < 300) return;
-  if (mode === 'menu') { if (!$('menu').hidden && $('home').hidden) back(); return; }
+  if (mode === 'menu') { if (!$('menu').hidden && $('home').hidden) back(); else if (mm) leave(); return; }
   if (mode === 'lobby') return;
+  if (game.state === 'over') { if (endShown) leave(); return; }
   if (optionsFromPause) { back(); return; }
   $('pause').hidden = !$('pause').hidden; keys.clear();
 }
@@ -680,16 +816,21 @@ function slide(step_) {
 const click = (id, fn) => $(id).onclick = () => { $(id).blur(); fn(); };
 addEventListener('pointerdown', initAudio, true);
 addEventListener('click', e => { if (e.target.tagName === 'BUTTON') beep(660, 0.07, 'triangle', 0.12); });
-for (const id of ['bot', 'online', 'custom', 'tutorial', 'options']) click('go-' + id, () => screen(id));
+for (const id of ['play', 'private', 'bot', 'online', 'custom', 'tutorial', 'options']) click('go-' + id, () => screen(id));
+for (const n of [1, 2, 3]) click('mm' + n, () => findMatch(n));
+click('qcancel', leave);
+click('again', again);
+click('endmenu', leave);
+$('name').value = store.get('name', ''); $('name').onchange = () => store.set('name', $('name').value.trim());
 document.querySelectorAll('.back').forEach(b => b.onclick = back);
-click('solo', () => startLocal(false));
-click('duo', () => startLocal(true));
-click('host', () => { if (!peer) hostRoom(); });
-click('join', () => { if (!peer) joinRoom(); });
+click('solo', () => { if (mm) leave(); startLocal(false); });
+click('duo', () => { if (mm) leave(); startLocal(true); });
+click('host', () => { if (!peer && !mm) hostRoom(); });
+click('join', () => { if (!peer && !mm) joinRoom(); });
 click('start', startOnline);
 click('swap', () => { if (hostConn) hostConn.send({ k: 'team' }); else if (canJoin(1 - lobby.hostTeam)) { lobby.hostTeam = 1 - lobby.hostTeam; syncLobby(); } });
 click('quit', leave);
-click('leave', () => { leave(); screen('online'); });
+click('leave', () => { leave(); screen('private'); });
 click('resume', () => { $('pause').hidden = true; lockMouse(); });
 $('ctrl').value = ctrl; $('camsel').value = camOn[0] ? '1' : '0'; $('sens').value = sens;
 $('ctrl').onchange = () => { ctrl = $('ctrl').value; store.set('ctrl', ctrl); $('ctrl').blur(); };
@@ -729,7 +870,8 @@ $('inv').onchange = () => { invert = $('inv').checked; store.set('inv', invert ?
 $('name').value = store.get('name', '');
 
 // na página publicada a conexão direta entre jogadores é bloqueada: esconde o online
-if (window.claude) { $('netbox').hidden = true; $('noonline').hidden = false; }
+if (window.claude) { $('netbox').hidden = true; $('noonline').hidden = false; $('go-play').hidden = true; }
+drawProfile();
 leave();
 window.__avolei = { get game() { return game; }, get mode() { return mode; } };
 requestAnimationFrame(frame);
