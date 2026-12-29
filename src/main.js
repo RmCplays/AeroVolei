@@ -102,6 +102,7 @@ function music() {
   }
 }
 function fx(e) {
+  if (rec && mode !== 'replay' && mode !== 'menu') rec.events.push([rec.frames.length, EVENTS.indexOf(e.e), r1(e.x || 0), r1(e.y || 0), r1(e.z || 0), e.team ? 1 : 0]);
   if (e.e === 'hit') { beep(420, 0.12, 'triangle', 0.25, -200); burst(e.x, e.y, e.z, TEAM[e.team], 8); }
   if (e.e === 'smash') { beep(220, 0.3, 'sawtooth', 0.2, -160); burst(e.x, e.y, e.z, 0xffffff, 22); }
   if (e.e === 'point') { beep(520, 0.5, 'square', 0.12, 500); burst(e.x, e.y, e.z, TEAM[e.team], 60); }
@@ -142,7 +143,7 @@ function onKey(code) {
 }
 function toggleCam(i) {
   camOn[i] = !camOn[i];
-  if (i === 0) { store.set('cam', camOn[0] ? '1' : '0'); $('camsel').value = camOn[0] ? '1' : '0'; aim.x = aim.y = 0; }
+  if (i === 0) { store.set('cam', camOn[0] ? '1' : '0'); $('camsel').value = camOn[0] ? '1' : '0'; }
 }
 addEventListener('keydown', e => {
   if (capture) {
@@ -151,6 +152,7 @@ addEventListener('keydown', e => {
     return;
   }
   if (e.target.tagName === 'INPUT' && e.target.type === 'text') return;
+  if (mode === 'replay' && e.code === 'Space') { e.preventDefault(); if (!e.repeat) toggleReplay(); return; }
   if (e.code === 'Escape') { escape(); return; }
   if (e.code === 'KeyM' && !e.repeat) { muted = !muted; store.set('mute', muted ? '1' : '0'); applyVolume(); $('mute').checked = muted; }
   if (!$('tutorial').hidden && !$('menu').hidden && /^Arrow(Left|Right)$/.test(e.code)) slide(e.code === 'ArrowRight' ? 1 : -1);
@@ -201,7 +203,7 @@ function readInput(idx, solo) {
 /* ---------- mouse: move só a mira; a câmera fica na bola ou atrás do avião, nunca gira com o mouse ----------
    Durante a partida o cursor fica preso e invisível (em qualquer modo de controle). */
 let ctrl = store.get('ctrl', 'keys'), sens = +store.get('sens', 100), unlockedAt = 0, lockedAt = 0;
-const aim = { x: 0, y: 0 };
+const aim = { yaw: 0, pitch: 0 };
 const mouseMode = () => ctrl === 'mouse';
 const locked = () => document.pointerLockElement === $('c');
 function lockMouse() {
@@ -209,7 +211,7 @@ function lockMouse() {
   try { $('c').requestPointerLock()?.catch?.(() => { }); } catch { } // sem gesto do jogador o navegador recusa: aí é só clicar
 }
 function freeLock() { if (document.pointerLockElement) document.exitPointerLock(); }
-function resetAim() { aim.x = aim.y = 0; }
+function resetAim() { const p = game.planes[mine[0]]; if (p) { aim.yaw = p.yaw; aim.pitch = 0; } }
 document.addEventListener('pointerlockchange', () => {
   if (locked()) lockedAt = performance.now();
   // com o mouse preso, o Esc só solta o mouse: abre o menu de pausa junto
@@ -218,34 +220,63 @@ document.addEventListener('pointerlockchange', () => {
 addEventListener('mousemove', e => {
   // ao prender o mouse o navegador às vezes manda um salto falso: ignora os primeiros instantes
   if (!locked() || !playing() || !mouseMode() || performance.now() - lockedAt < 150) return;
-  const s = sens / 100;
-  aim.x = Math.max(-0.95, Math.min(0.95, aim.x + e.movementX * s * 2 * cams.length / innerWidth));
-  aim.y = Math.max(-0.95, Math.min(0.95, aim.y - e.movementY * s * 2 / innerHeight * (invert ? -1 : 1)));
+  const s = sens / 100 * 0.004;
+  aim.yaw -= e.movementX * s;
+  aim.pitch = Math.max(-1.15, Math.min(1.15, aim.pitch - e.movementY * s * (invert ? -1 : 1)));
 });
-const ray = new THREE.Vector3(), goal = new THREE.Vector3();
 const clamp1 = v => Math.max(-1, Math.min(1, v));
-/** transforma a mira em comandos de curva e subida para o avião */
+const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
+/** transforma a direção apontada em comandos de curva e subida */
 function mouseSteer() {
-  const p = game.planes[mine[0]], cam = cams[0];
-  // câmera para a frente: a mira funciona como um manche (quanto mais longe do centro, mais vira)
-  if (!camOn[0]) return { turn: clamp1(aim.x * 2), climb: clamp1(aim.y * 1.8) };
-  // câmera na bola: o avião voa para o ponto da tela onde a mira está
-  ray.set(aim.x, aim.y, 0.5).unproject(cam).sub(cam.position).normalize();
-  goal.copy(cam.position).addScaledVector(ray, Math.max(20, cam.position.distanceTo(ballMesh.position)));
-  const dx = goal.x - p.x, dy = goal.y - p.y, dz = goal.z - p.z;
-  const yaw = Math.atan2(dx, dz), pitch = Math.atan2(dy, Math.hypot(dx, dz));
-  const err = Math.atan2(Math.sin(yaw - p.yaw), Math.cos(yaw - p.yaw));
-  return { turn: clamp1(-err * 3), climb: clamp1(pitch / 1.15) };
+  const p = game.planes[mine[0]], side = sideOf(p.team), m = A.PR + 0.6;
+  // perto de uma parede o avião quica: a mira quica junto, senão ele ficaria raspando nela
+  if ((p.x > A.HW - m && Math.sin(aim.yaw) > 0) || (p.x < -A.HW + m && Math.sin(aim.yaw) < 0)) aim.yaw = -aim.yaw;
+  const zmin = side > 0 ? -A.HL + m : m + 0.3, zmax = side > 0 ? -m - 0.3 : A.HL - m;
+  if ((p.z > zmax && Math.cos(aim.yaw) > 0) || (p.z < zmin && Math.cos(aim.yaw) < 0)) aim.yaw = Math.PI - aim.yaw;
+  if ((p.y < m && aim.pitch < 0) || (p.y > A.H - m && aim.pitch > 0)) aim.pitch = 0;
+  let err = wrapA(aim.yaw - p.yaw);
+  if (Math.abs(err) > 2.2) { err = Math.sign(err) * 2.2; aim.yaw = p.yaw + err; } // a mira não dispara na frente do avião
+  // online, quem não é o anfitrião tem atraso: resposta mais suave para não ziguezaguear
+  return { turn: clamp1(-err * (mode === 'client' ? 3 : 7)), climb: clamp1(aim.pitch / 1.15) };
 }
+const marker = new THREE.Vector3();
 function drawAim() {
   const inGame = playing() && game.state !== 'over';
   document.body.classList.toggle('playing', inGame);
-  $('aim').hidden = !inGame || !mouseMode();
-  if ($('aim').hidden) return;
-  $('aim').style.left = (aim.x + 1) / 2 * innerWidth / cams.length + 'px';
-  $('aim').style.top = (1 - aim.y) / 2 * innerHeight + 'px';
+  const on = inGame && mouseMode();
+  $('aim').hidden = $('nose').hidden = !on;
+  if (!on) return;
+  const cam = cams[0], w = innerWidth / cams.length, p = game.planes[mine[0]], pos = meshes[mine[0]].g.position;
+  const put = (el, dir) => {
+    const f = forward(dir);
+    marker.set(pos.x + f.x * 24, pos.y + f.y * 24, pos.z + f.z * 24).applyMatrix4(cam.matrixWorldInverse);
+    const behind = marker.z > -1;
+    marker.applyMatrix4(cam.projectionMatrix);
+    let x = marker.x, y = marker.y;
+    if (behind) { const k = 1 / Math.max(Math.abs(x), Math.abs(y), 1e-3); x = -x * k; y = -y * k; } // fora da vista: fica na borda
+    x = Math.max(-0.94, Math.min(0.94, x)); y = Math.max(-0.9, Math.min(0.9, y));
+    el.style.left = (x + 1) / 2 * w + 'px'; el.style.top = (1 - y) / 2 * innerHeight + 'px';
+  };
+  put($('aim'), aim); put($('nose'), p);
 }
 addEventListener('beforeunload', e => { if ((mode === 'local' || mode === 'host' || mode === 'client') && game.state !== 'over') { e.preventDefault(); e.returnValue = ''; } });
+
+/* ---------- nomes sobre os aviões (tamanho fixo na tela) ---------- */
+let labels = [];
+function makeLabel(p) {
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 48;
+  const c = cv.getContext('2d');
+  c.font = '600 30px system-ui,Segoe UI,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.lineWidth = 5; c.strokeStyle = '#000a'; c.fillStyle = p.team ? '#ffc08a' : '#a9d2ff';
+  const text = p.name || 'Bot', w = Math.min(250, c.measureText(text).width + 22);
+  c.fillStyle = '#0a102499'; c.fillRect(128 - w / 2, 6, w, 38);
+  c.fillStyle = p.team ? '#ffc08a' : '#a9d2ff';
+  c.strokeText(text, 128, 26, 250); c.fillText(text, 128, 26, 250);
+  const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthTest: false, sizeAttenuation: false, fog: false, opacity: p.name ? 1 : 0.8 }));
+  sp.scale.set(0.165, 0.031, 1); sp.renderOrder = 10; scene.add(sp);
+  return sp;
+}
 
 /* ---------- partida ---------- */
 const skins = [null, null]; // vale mesmo se o navegador não guardar dados
@@ -264,6 +295,8 @@ function setup(g, myIds) {
   meshes.forEach(m => { scene.remove(m.g); disposeObject(m.g); });
   game = g; mine = myIds; shown = g;
   meshes = g.planes.map(p => { const m = planeMesh(p.team, myIds.includes(p.id), p.skin); scene.add(m.g); return m; });
+  labels.forEach(l => { scene.remove(l); l.material.map.dispose(); l.material.dispose(); });
+  labels = myIds.length || mode === 'replay' ? g.planes.map(makeLabel) : [];
   setMap(scene, g.cfg.map);
   cams = (myIds.length ? myIds : [null]).map(() => new THREE.PerspectiveCamera(68, 1, 0.5, 400));
   cams.forEach((c, i) => { const p = g.planes[myIds[i] ?? 0]; c.position.set(p.x, 14, p.z - sideOf(p.team) * 14); });
@@ -271,7 +304,7 @@ function setup(g, myIds) {
   keys.clear(); pressed.clear();
   resize();
   $('end').hidden = true; endShown = false; overAt = 0;
-  if (myIds.length) { resetAim(); lockMouse(); }
+  if (myIds.length) { resetAim(); lockMouse(); startRec(g); }
 }
 function show(id) { for (const s of ['menu', 'lobby']) $(s).hidden = s !== id; $('pause').hidden = true; $('hud').hidden = id !== null; capture = null; }
 let lastTwo = false;
@@ -345,6 +378,119 @@ function again() {
   else if (mode === 'host') { mode = 'lobby'; startOnline(); }
 }
 
+/* ---------- replay: grava posições 20 vezes por segundo; o arquivo abre no próprio jogo ---------- */
+const RATE = 20, HEAD = 8, STATES = ['countdown', 'play', 'point', 'over'], EVENTS = ['hit', 'smash', 'point', 'go'];
+let rec = null, rp = null, video = null;
+const r1 = v => Math.round(v * 100) / 100;
+function startRec(g) {
+  rec = { app: 'aerovolei', v: 1, date: new Date().toISOString(), map: g.cfg.map, frames: [], events: [], acc: 1 / RATE, tail: 0,
+    players: g.planes.map(p => ({ name: p.name || '', team: p.team, skin: p.skin || null })) };
+}
+function recTick(dt) {
+  if (!rec || !(mode === 'local' || mode === 'host' || mode === 'client') || (mode === 'local' && !$('pause').hidden)) return;
+  rec.acc += dt;
+  while (rec.acc >= 1 / RATE) {
+    rec.acc -= 1 / RATE;
+    if (game.state === 'over' && ++rec.tail > RATE * 2) return;
+    if (rec.frames.length >= RATE * 60 * 45) return;
+    const b = game.ball, f = [b.x, b.y, b.z, game.score[0], game.score[1], STATES.indexOf(game.state), game.timer, game.serveTo].map(r1);
+    for (const p of game.planes) f.push(r1(p.x), r1(p.y), r1(p.z), r1(p.yaw), r1(p.pitch), r1(p.roll), p.boosting ? 1 : 0);
+    rec.frames.push(f);
+  }
+}
+function download(blob, name) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+}
+const replayName = data => 'aero-volei-' + String(data.date).slice(0, 16).replace(/[^0-9]+/g, '-');
+function saveReplay(data = rec) {
+  if (!data?.frames.length) return;
+  const { acc: _a, tail: _t, ...out } = data;
+  download(new Blob([JSON.stringify(out)], { type: 'application/json' }), replayName(data) + '.aeroreplay');
+}
+/** o arquivo pode vir de outra pessoa: confere tudo antes de usar */
+function parseReplay(text) {
+  const d = JSON.parse(text);
+  if (d?.app !== 'aerovolei' || d.v !== 1) throw 0;
+  const n = d.players?.length;
+  if (!(n >= 1 && n <= 6) || !Array.isArray(d.frames) || !d.frames.length || d.frames.length > 100000) throw 0;
+  if (!d.frames.every(f => Array.isArray(f) && f.length === HEAD + 7 * n && f.every(Number.isFinite))) throw 0;
+  return {
+    app: 'aerovolei', v: 1, date: String(d.date).slice(0, 30), map: MAP_IDS.includes(d.map) ? d.map : MAP_IDS[0], frames: d.frames,
+    events: (Array.isArray(d.events) ? d.events : []).filter(e => Array.isArray(e) && EVENTS[e[1]] && [e[0], e[2], e[3], e[4]].every(Number.isFinite) && (e[5] === 0 || e[5] === 1)),
+    players: d.players.map(p => ({ name: String(p?.name ?? '').slice(0, 14), team: p?.team ? 1 : 0, skin: p?.skin ? cleanSkin(p.skin) : null }))
+  };
+}
+function startReplay(data) {
+  if (!data?.frames.length) return;
+  leave();
+  const planes = data.players.map((p, i) => ({ id: i, team: p.team, name: p.name, skin: p.skin || undefined, st: [0, 0, 0], x: 0, y: 6, z: 0, yaw: 0, pitch: 0, roll: 0, vx: 0, vy: 0, vz: 0, boost: 0, boosting: 0 }));
+  const g = { cfg: { map: data.map, size: 3, touchRule: false, target: 99 }, planes, ball: { x: 0, y: 20, z: 0, vx: 0, vy: 0, vz: 0 }, score: [0, 0], state: 'countdown', timer: 3, serveTo: 0, touches: 0, side: 0, winner: -1, events: [], msg: '' };
+  mode = 'replay'; show(null);
+  rp = { data, t: 0, playing: true, speed: 1, view: -1, last: -1 };
+  applyReplay(0); setup(g, []);
+  $('replaybar').hidden = false; $('rseek').max = data.frames.length - 1;
+  $('rspeed').value = '1';
+  $('rview').textContent = '';
+  $('rview').add(new Option('Visão geral', -1));
+  planes.forEach((p, i) => $('rview').add(new Option('Seguir ' + (p.name || 'Bot ' + (i + 1)), i)));
+}
+function applyReplay(dt) {
+  if (!rp) return;
+  const fr = rp.data.frames, end = fr.length - 1;
+  if (rp.playing) rp.t = Math.min(end / RATE, rp.t + dt * rp.speed);
+  const i = Math.min(end, Math.floor(rp.t * RATE)), k = Math.min(1, rp.t * RATE - i), a = fr[i], b = fr[Math.min(end, i + 1)];
+  const lerp = j => a[j] + (b[j] - a[j]) * k;
+  const g = mode === 'replay' && game?.planes.length === rp.data.players.length ? game : null;
+  if (!g) return;
+  const jump = Math.hypot(b[0] - a[0], b[2] - a[2]) > 6; // bola reposicionada: não interpola
+  g.ball.x = jump ? a[0] : lerp(0); g.ball.y = jump ? a[1] : lerp(1); g.ball.z = jump ? a[2] : lerp(2);
+  g.ball.vx = jump ? 0 : (b[0] - a[0]) * RATE; g.ball.vy = jump ? 0 : (b[1] - a[1]) * RATE; g.ball.vz = jump ? 0 : (b[2] - a[2]) * RATE;
+  g.score = [a[3], a[4]]; g.state = STATES[a[5]] || 'play'; g.timer = a[6]; g.serveTo = a[7];
+  g.winner = a[3] > a[4] ? 0 : 1;
+  g.planes.forEach((p, n) => {
+    const o = HEAD + n * 7, far = Math.hypot(b[o] - a[o], b[o + 2] - a[o + 2]) > 6;
+    p.x = far ? a[o] : lerp(o); p.y = far ? a[o + 1] : lerp(o + 1); p.z = far ? a[o + 2] : lerp(o + 2);
+    p.yaw = a[o + 3] + wrapA(b[o + 3] - a[o + 3]) * k; p.pitch = lerp(o + 4); p.roll = lerp(o + 5); p.boosting = a[o + 6];
+  });
+  if (rp.playing && i > rp.last && i - rp.last < 12) for (const e of rp.data.events) if (e[0] > rp.last && e[0] <= i) fx({ e: EVENTS[e[1]], x: e[2], y: e[3], z: e[4], team: e[5] });
+  rp.last = i;
+  if (i >= end && rp.playing) { rp.playing = false; video?.rec.stop(); }
+}
+function replayBar() {
+  const n = rp.data.frames.length, clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+  $('rplay').textContent = rp.playing ? '❚❚' : '▶';
+  if (document.activeElement !== $('rseek')) $('rseek').value = Math.floor(rp.t * RATE);
+  $('rtime').textContent = `${clock(rp.t)} / ${clock(n / RATE)}`;
+  $('rvideo').textContent = video ? 'Parar e salvar vídeo' : 'Baixar vídeo';
+}
+function toggleReplay() {
+  if (!rp) return;
+  if (!rp.playing && rp.t >= (rp.data.frames.length - 1) / RATE) { rp.t = 0; rp.last = -1; }
+  rp.playing = !rp.playing;
+}
+function startVideo() {
+  if (video) { video.rec.stop(); return; }
+  const type = ['video/webm;codecs=vp9', 'video/webm', 'video/mp4'].find(t => window.MediaRecorder?.isTypeSupported(t));
+  const cv = document.createElement('canvas');
+  if (!type || !cv.captureStream) { $('rtime').textContent = 'Este navegador não grava vídeo'; return; }
+  const src = $('c'), k = Math.min(1, 1280 / src.width);
+  cv.width = Math.round(src.width * k / 2) * 2; cv.height = Math.round(src.height * k / 2) * 2;
+  const media = new MediaRecorder(cv.captureStream(30), { mimeType: type, videoBitsPerSecond: 6e6 }), chunks = [], data = rp.data;
+  video = { rec: media, cv, ctx: cv.getContext('2d') };
+  media.ondataavailable = e => chunks.push(e.data);
+  media.onstop = () => { video = null; download(new Blob(chunks, { type }), replayName(data) + (type.includes('mp4') ? '.mp4' : '.webm')); };
+  rp.t = 0; rp.last = -1; rp.speed = 1; rp.playing = true; $('rspeed').value = '1';
+  media.start(1000);
+}
+function videoFrame(g) {
+  const { ctx, cv } = video;
+  ctx.drawImage($('c'), 0, 0, cv.width, cv.height);
+  const u = cv.width / 1280;
+  ctx.font = `800 ${34 * u}px system-ui,Segoe UI,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  [0, 1].forEach(t => { const x = cv.width / 2 + (t ? 4 : -74) * u; ctx.fillStyle = t ? '#ff7a1a' : '#2f8bff'; ctx.fillRect(x, 10 * u, 70 * u, 46 * u); ctx.fillStyle = '#fff'; ctx.fillText(g.score[t], x + 35 * u, 34 * u); });
+}
+
 /* ---------- rede (anfitrião manda o estado; os outros mandam os comandos) ---------- */
 let peer = null, conns = [], hostConn = null, lobby = [], netName = '';
 const params = new URLSearchParams(location.search);
@@ -362,6 +508,8 @@ function leave() {
   if (game?.cfg.mm && !endShown && (mode === 'host' || mode === 'client')) record(game.state === 'over' && mine.length ? game.winner === game.planes[mine[0]].team : false);
   const q = mm; mm = null; q?.beacon?.destroy(); q?.probe?.destroy();
   document.body.classList.remove('playing'); $('end').hidden = true; $('queue').hidden = true;
+  if (video) video.rec.stop();
+  rp = null; $('replaybar').hidden = true;
   const p = peer; peer = null; conns = []; hostConn = null; lobby = []; netInputs = {};
   p?.destroy();
   mode = 'menu'; show('menu'); screen('home');
@@ -553,7 +701,10 @@ function applySnap(d) {
 let last = performance.now(), acc = 0, sendAcc = 0, dashLatch = [false, false];
 function tick() {
   const now = performance.now();
-  acc += Math.min(0.25, (now - last) / 1000); last = now;
+  const elapsed = Math.min(0.25, (now - last) / 1000);
+  acc += elapsed; last = now;
+  if (mode === 'replay') { acc = 0; return; }
+  recTick(elapsed);
   // queda sem aviso: quem ficar mudo sai da partida
   if (mode === 'host') conns.forEach(c => { if (c.pid !== undefined && now - (c.seen || 0) > 8000) drop_(c); });
   if (mode === 'client' && game.state !== 'over' && now - lastSnap > 6000) { netError('Perdi a conexão com o anfitrião.'); return; }
@@ -623,7 +774,9 @@ function frame(now) {
   requestAnimationFrame(frame);
   tick();
   watchQuality(now - prevT);
-  const dt = Math.min(0.05, (now - prevT) / 1000); prevT = now;
+  const dt = Math.min(0.05, (now - prevT) / 1000);
+  if (mode === 'replay') applyReplay(Math.min(0.25, (now - prevT) / 1000));
+  prevT = now;
   const g = game;
   if (!g) return;
   updateMap(dt, now);
@@ -639,6 +792,7 @@ function frame(now) {
     m.prop.rotation.z += dt * 40;
     m.anim(now / 1000);
     m.flame.visible = !!p.boosting; m.flame.scale.y = 0.8 + Math.random() * 0.5;
+    if (labels[i]) { labels[i].position.copy(m.g.position); labels[i].position.y += 3.4; }
   });
   const bp = ballMesh.position;
   shadow.position.set(bp.x, 0.05, bp.z);
@@ -656,6 +810,7 @@ function frame(now) {
   cams.forEach((cam, i) => {
     const garage = (mode === 'menu' || mode === 'lobby') && $('pause').hidden;
     if (preview) preview.g.visible = stage.visible = garage;
+    labels.forEach((l, j) => l.visible = !garage && j !== mine[i]); // o próprio nome não aparece
     if (garage) {
       const custom = !$('custom').hidden && !$('menu').hidden, t = custom ? tab : '';
       preview.g.rotation.y = t === 'cockpit' ? Math.sin(now / 1300) * 0.9 : t === 'turbo' || t === 'ring' ? Math.PI * 0.68 + Math.sin(now / 1500) * 0.35 : 0.6 + now / 2600;
@@ -665,28 +820,47 @@ function frame(now) {
       cam.position.set(0, 60 + (t === 'decal' ? 9 : 4.8) * zoom, (t === 'decal' ? 9 : 13) * zoom * (wide ? 1 : 1.5));
       // no centro da tela, um pouco para a direita do painel
       cam.lookAt(wide ? -1.6 : 0, wide ? 60 : 57, 0);
+    } else if (mode === 'replay') {
+      if (rp.view < 0) {
+        const far = Math.max(1, 1.75 / cam.aspect);
+        cam.position.set(54 * far, 40 * far, 0); cam.lookAt(0, 4, 0);
+      } else chaseCam(cam, g.planes[rp.view], meshes[rp.view].g.position, dt);
     } else {
       const p = g.planes[mine[i]], pos = meshes[mine[i]].g.position;
-      const look = tmp2;
-      const ballCam = camOn[i];
-      if (ballCam) look.copy(bp).sub(pos); else { const f = forward(p); look.set(f.x, f.y, f.z); }
-      look.y = ballCam ? look.y : look.y * 0.5;
-      if (ballCam) look.z += sideOf(p.team) * 5; // evita a câmera girar quando a bola está bem em cima
-      const flatLen = Math.hypot(look.x, look.z) || 1;
-      // câmera atrás do avião, alinhada com a bola (ou com o nariz)
-      tmp.set(pos.x - look.x / flatLen * 13, pos.y + 5.5, pos.z - look.z / flatLen * 13);
-      tmp.y = Math.max(2.5, tmp.y - (ballCam ? Math.max(0, look.y) * 0.25 : look.y * 5));
-      cam.position.lerp(tmp, 1 - Math.exp(-dt * 9));
-      const near = 8 - cam.position.distanceTo(bp); // a bola não pode tapar a tela
-      if (near > 0) cam.position.addScaledVector(tmp.copy(cam.position).sub(bp).normalize(), near);
-      if (ballCam) look.copy(bp).lerp(pos, 0.4); else look.set(pos.x + look.x * 10, pos.y + look.y * 10 + 1, pos.z + look.z * 10);
-      cam.lookAt(look);
+      if (!camOn[i]) chaseCam(cam, p, pos, dt);
+      else {
+        const look = tmp2.copy(bp).sub(pos);
+        look.z += sideOf(p.team) * 5; // evita a câmera girar quando a bola está bem em cima
+        const flatLen = Math.hypot(look.x, look.z) || 1;
+        tmp.set(pos.x - look.x / flatLen * 13, pos.y + 5.5, pos.z - look.z / flatLen * 13);
+        tmp.y = Math.max(2.5, tmp.y - Math.max(0, look.y) * 0.25);
+        cam.position.lerp(tmp, 1 - Math.exp(-dt * 9));
+        const near = 8 - cam.position.distanceTo(bp); // a bola não pode tapar a tela
+        if (near > 0) cam.position.addScaledVector(tmp.copy(cam.position).sub(bp).normalize(), near);
+        look.copy(bp).lerp(pos, 0.4);
+        cam.lookAt(look);
+        cam.userData.yaw = Math.atan2(bp.x - pos.x, bp.z - pos.z); cam.userData.pitch = 0; cam.userData.blend = 0;
+      }
     }
     renderer.setViewport(i * w, 0, w, innerHeight); renderer.setScissor(i * w, 0, w, innerHeight);
     renderer.render(scene, cam);
   });
+  if (video) videoFrame(g);
+  if (rp) replayBar();
   drawAim();
   hud(g);
+}
+/** câmera atrás do avião: acompanha a posição sem atraso e gira suave em volta dele, inclusive nos quiques */
+function chaseCam(cam, p, pos, dt) {
+  const u = cam.userData;
+  u.yaw ??= p.yaw; u.pitch ??= 0; u.blend ??= 1;
+  u.yaw += wrapA(p.yaw - u.yaw) * (1 - Math.exp(-dt * 5));
+  u.pitch += (p.pitch * 0.5 - u.pitch) * (1 - Math.exp(-dt * 4));
+  const d = forward(u);
+  tmp.set(pos.x - d.x * 13, Math.max(2.2, pos.y - d.y * 13 + 4.6), pos.z - d.z * 13);
+  u.blend = Math.min(1, u.blend + dt * 2.5); // transição curta vindo da câmera na bola
+  cam.position.lerp(tmp, u.blend);
+  cam.lookAt(pos.x + d.x * 12, pos.y + d.y * 12 + 1.6, pos.z + d.z * 12);
 }
 function steerHint() {
   if (!locked()) return 'Clique na tela para prender o mouse';
@@ -695,7 +869,7 @@ function steerHint() {
 }
 function hud(g) {
   if (g.state === 'countdown' && lastState !== 'countdown' && mine.length) resetAim();
-  if (g.state === 'over' && mode !== 'menu' && mode !== 'lobby') {
+  if (g.state === 'over' && mode !== 'menu' && mode !== 'lobby' && mode !== 'replay') {
     if (locked()) freeLock();
     overAt ||= performance.now();
     if (!endShown && performance.now() - overAt > 900) showEnd(g);
@@ -712,20 +886,23 @@ function hud(g) {
   let big = '', small = '';
   if (g.state === 'countdown') { big = String(Math.ceil(g.timer)); small = `${MAPS[g.cfg.map]?.name ?? ''} · Não deixe a bola cair no seu lado`; }
   if (g.state === 'point') { big = 'PONTO ' + (g.serveTo ? 'AZUL' : 'LARANJA'); small = g.msg; }
+  if (mode === 'replay') { small = ''; if (g.state === 'over') big = (g.winner ? 'LARANJA' : 'AZUL') + ' VENCEU!'; }
+  $('boost1').hidden = mode === 'replay';
   $('big').textContent = big; $('small').textContent = small;
-  $('cam').textContent = g.state === 'over' ? '' : steerHint();
+  $('cam').textContent = g.state === 'over' || mode === 'replay' ? '' : steerHint();
   mine.forEach((id, i) => $('boost' + (i + 1)).firstElementChild.style.width = g.planes[id].boost + '%');
 }
 
 /* ---------- menus ---------- */
-const SCREENS = ['home', 'play', 'private', 'bot', 'online', 'custom', 'tutorial', 'options'];
+const SCREENS = ['home', 'replays', 'play', 'private', 'bot', 'online', 'custom', 'tutorial', 'options'];
 let optionsFromPause = false;
 function screen(id) {
-  capture = null; $('err').textContent = '';
+  capture = null; $('err').textContent = ''; $('rerr').textContent = '';
   for (const s of SCREENS) $(s).hidden = s !== id;
   $('menu').classList.toggle('side', id !== 'tutorial' && id !== 'options');
   if (id !== 'custom') editing = 0;
   if (id === 'custom') drawCustom();
+  if (id === 'replays') $('rlast').disabled = !rec?.frames.length;
   if (!preview || editingShown !== editing || id === 'custom') showPreview();
   if (id === 'tutorial') { page = 0; slide(0); }
   if (id === 'options') drawBinds();
@@ -736,6 +913,7 @@ function back() {
 }
 function escape() {
   if (performance.now() - unlockedAt < 300) return;
+  if (mode === 'replay') { leave(); return; }
   if (mode === 'menu') { if (!$('menu').hidden && $('home').hidden) back(); else if (mm) leave(); return; }
   if (mode === 'lobby') return;
   if (game.state === 'over') { if (endShown) leave(); return; }
@@ -816,10 +994,29 @@ function slide(step_) {
 const click = (id, fn) => $(id).onclick = () => { $(id).blur(); fn(); };
 addEventListener('pointerdown', initAudio, true);
 addEventListener('click', e => { if (e.target.tagName === 'BUTTON') beep(660, 0.07, 'triangle', 0.12); });
-for (const id of ['play', 'private', 'bot', 'online', 'custom', 'tutorial', 'options']) click('go-' + id, () => screen(id));
+for (const id of ['replays', 'play', 'private', 'bot', 'online', 'custom', 'tutorial', 'options']) click('go-' + id, () => screen(id));
 for (const n of [1, 2, 3]) click('mm' + n, () => findMatch(n));
 click('qcancel', leave);
 click('again', again);
+click('endsave', () => saveReplay());
+click('endwatch', () => startReplay(rec));
+click('psave', () => saveReplay());
+click('rlast', () => startReplay(rec));
+click('ropen', () => $('rfile').click());
+$('rfile').onchange = async () => {
+  const file = $('rfile').files[0]; $('rfile').value = '';
+  if (!file) return;
+  try { if (file.size > 30e6) throw 0; startReplay(parseReplay(await file.text())); }
+  catch { $('rerr').textContent = 'Esse arquivo não é um replay válido do Aero Vôlei.'; }
+};
+click('rplay', toggleReplay);
+click('rexit', leave);
+click('rsave', () => saveReplay(rp?.data));
+click('rvideo', startVideo);
+$('rseek').oninput = () => { if (rp) { rp.t = $('rseek').value / RATE; rp.last = +$('rseek').value; } };
+$('rseek').onchange = () => $('rseek').blur();
+$('rspeed').onchange = () => { if (rp) rp.speed = +$('rspeed').value; $('rspeed').blur(); };
+$('rview').onchange = () => { if (rp) { rp.view = +$('rview').value; cams[0].userData = {}; } $('rview').blur(); };
 click('endmenu', leave);
 $('name').value = store.get('name', ''); $('name').onchange = () => store.set('name', $('name').value.trim());
 document.querySelectorAll('.back').forEach(b => b.onclick = back);

@@ -82,6 +82,10 @@ button small{display:block;font-size:12px;font-weight:500;font-style:normal;lett
 #confetti{position:fixed;inset:0;overflow:hidden;pointer-events:none}
 #confetti i{position:absolute;top:-20px;width:9px;height:15px;animation:fall linear infinite}
 @keyframes fall{to{transform:translateY(105vh) rotate(720deg)}}
+#nose{position:absolute;transform:translate(-50%,-50%);width:6px;height:6px;border-radius:50%;background:#ffe14a;box-shadow:0 0 3px #000}
+.replayrow{margin-bottom:10px}.replayrow button{font-size:13px;padding:7px 12px}
+#replaybar{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:3;width:min(860px,96vw);display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;padding:10px 12px;border-radius:14px;background:#111a3ce8;border:1px solid #34447f}
+#replaybar button,#replaybar select{padding:6px 10px;font-size:13px}#rseek{flex:1 1 180px}#rtime{font-size:13px;min-width:84px}
 </style>
 </head>
 <body>
@@ -89,19 +93,29 @@ button small{display:block;font-size:12px;font-weight:500;font-style:normal;lett
 <div id="hud" hidden>
   <div id="p2name" hidden></div>
   <div id="score"><div id="s0">0</div><div id="s1">0</div></div>
-  <div id="aim" hidden></div><div id="touch"></div><div id="big"></div><div id="small"></div><div id="cam"></div>
+  <div id="aim" hidden></div><div id="nose" hidden></div><div id="touch"></div><div id="big"></div><div id="small"></div><div id="cam"></div>
   <div class="bar" id="boost1"><i></i></div><div class="bar" id="boost2" hidden><i></i></div>
 </div>
 <div class="screen side" id="menu"><div id="profile"><input type="text" id="name" placeholder="Seu apelido" maxlength="14" size="14" aria-label="Apelido"><b id="tier"></b><span id="rankinfo"></span></div>
-<div id="queue" hidden><b id="qtitle"></b><span id="qinfo"></span><button id="qcancel">Cancelar</button></div><div id="versao">v0.1.9</div><div class="box">
+<div id="queue" hidden><b id="qtitle"></b><span id="qinfo"></span><button id="qcancel">Cancelar</button></div><div id="versao">v0.1.10</div><div class="box">
   <h1><span>AERO</span> <b>VÔLEI</b></h1>
   <div id="home" class="list">
     <button class="main big orange" id="go-play">JOGAR<small>fila online 1v1 · 2v2 · 3v3</small></button>
     <button class="main big" id="go-private">PARTIDA PRIVADA<small>solo ou com amigos</small></button>
     <button class="big" id="go-custom">GARAGEM</button>
+    <button class="big" id="go-replays">REPLAYS</button>
     <button class="big" id="go-tutorial">TUTORIAL</button>
     <button class="big" id="go-options">OPÇÕES</button>
     <div id="autor">By RmC</div>
+  </div>
+  <div id="replays" hidden><div class="head"><button class="back" aria-label="Voltar">←</button><h2>Replays</h2></div>
+    <div class="list">
+      <button class="main big" id="rlast">ÚLTIMA PARTIDA<small>assistir com visão geral</small></button>
+      <button class="big" id="ropen">ABRIR ARQUIVO<small>.aeroreplay salvo ou recebido</small></button>
+    </div>
+    <input type="file" id="rfile" accept=".aeroreplay,application/json" hidden>
+    <p class="keys">No fim de uma partida (ou no menu de pausa) use "Salvar replay". Para mandar em vídeo, abra o replay e use "Baixar vídeo".</p>
+    <p class="keys" id="rerr"></p>
   </div>
   <div id="play" hidden><div class="head"><button class="back" aria-label="Voltar">←</button><h2>Fila online</h2></div>
     <div class="list">
@@ -188,16 +202,23 @@ button small{display:block;font-size:12px;font-weight:500;font-style:normal;lett
   <div class="row"><button id="swap">Trocar de time</button><button class="main" id="start">Começar partida</button><span id="wait">Esperando o anfitrião começar…</span><button id="leave">Sair</button></div>
   <p class="keys">Vagas sem jogador são preenchidas por bots. Máximo de 3 por time. O anfitrião deve manter a janela do jogo aberta.</p>
 </div></div>
+<div id="replaybar" hidden>
+  <button id="rplay" aria-label="Tocar ou pausar">❚❚</button><input type="range" id="rseek" min="0" value="0" aria-label="Posição"><span id="rtime"></span>
+  <select id="rspeed" aria-label="Velocidade"><option value="0.5">0,5x</option><option value="1">1x</option><option value="2">2x</option><option value="4">4x</option></select>
+  <select id="rview" aria-label="Câmera"></select>
+  <button id="rvideo">Baixar vídeo</button><button id="rsave">Salvar arquivo</button><button id="rexit">Sair</button>
+</div>
 <div class="screen" id="end" hidden><div id="confetti"></div><div class="box">
   <div id="endtitle"></div>
   <div id="endscore"><b id="es0"></b><span>×</span><b id="es1"></b></div>
   <table><thead><tr><th>Piloto</th><th>Pontos</th><th>Cortadas</th><th>Toques</th></tr></thead><tbody id="endrows"></tbody></table>
   <div id="endrank"></div>
+  <div class="row replayrow"><button id="endsave">⤓ Salvar replay</button><button id="endwatch">▶ Assistir replay</button></div>
   <div class="row"><button class="main big" id="again"></button><button class="big" id="endmenu">Menu principal</button></div>
   <p class="keys" id="endwait"></p>
 </div></div>
 <div class="screen" id="pause" hidden><div class="box">
-  <h3>Menu</h3><div class="row"><button class="main" id="resume">Continuar</button><button id="popt">Opções</button><button id="quit">Sair da partida</button></div>
+  <h3>Menu</h3><div class="row"><button class="main" id="resume">Continuar</button><button id="popt">Opções</button><button id="psave">⤓ Salvar replay</button><button id="quit">Sair da partida</button></div>
 </div></div>
 <script>addEventListener('error',e=>{const d=document.createElement('div');d.textContent='Erro no jogo ('+(document.getElementById('versao')||{}).textContent+', posição '+e.lineno+':'+e.colno+'): '+e.message+' — clique para fechar';d.onclick=()=>{d.remove();window.__err=0};d.style.cssText='position:fixed;left:8px;top:8px;right:8px;z-index:9;background:#a22;padding:8px;border-radius:8px';if(!window.__err){window.__err=1;document.body.append(d)}});</script>
 <script>/*JS*/</script>
