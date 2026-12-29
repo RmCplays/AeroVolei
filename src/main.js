@@ -240,7 +240,7 @@ function drawAim() {
   const inGame = playing() && game.state !== 'over';
   document.body.classList.toggle('playing', inGame);
   const on = inGame && mouseMode();
-  $('aim').hidden = $('nose').hidden = !on;
+  if ($('aim').hidden === on) $('aim').hidden = $('nose').hidden = !on;
   if (!on) return;
   const cam = cams[0], w = innerWidth / cams.length, p = game.planes[mine[0]], pos = meshes[mine[0]].g.position;
   const put = (el, dir) => {
@@ -958,12 +958,12 @@ function hud(g) {
     const n = g.cfg.touchRule && g.state === 'play' && g.side === t ? g.touches : -1, el = $('tq' + t);
     if (el.__n !== n) { el.__n = n; el.className = 'toques' + (n < 0 ? '' : ' vez') + (n >= 3 ? ' cheio' : ''); [...el.children].forEach((x, i) => x.className = i < n ? 'on' : ''); }
   }
-  $('meta').hidden = g.cfg.target > 50; txt($('mnum'), g.cfg.target);
+  if ($('meta').hidden !== (g.cfg.target > 50)) $('meta').hidden = g.cfg.target > 50; txt($('mnum'), g.cfg.target);
   let big = '', small = '', cls = '';
   if (g.state === 'countdown') { big = String(Math.ceil(g.timer)); small = `${MAPS[g.cfg.map]?.name ?? ''} · Não deixe a bola cair no seu lado`; }
   if (g.state === 'point') { big = 'Ponto ' + (g.serveTo ? 'azul' : 'laranja'); small = g.msg; cls = 'faixa t' + (g.serveTo ? 0 : 1); }
   if (mode === 'replay') { small = ''; if (g.state === 'over') { big = (g.winner ? 'Laranja' : 'Azul') + ' venceu!'; cls = 'faixa t' + (g.winner ? 1 : 0); } }
-  $('boost1').hidden = mode === 'replay';
+  if ($('boost1').hidden !== (mode === 'replay')) $('boost1').hidden = mode === 'replay';
   if (txt($('big'), big) && big) { $('big').className = cls; pop($('big'), cls ? [{ opacity: 0, transform: 'translateX(-14%)' }, { opacity: 1, transform: 'none' }] : [{ opacity: 0, transform: 'scale(1.6)' }, { opacity: 1, transform: 'none' }], 260); }
   txt($('small'), small);
   steerHint(g); feat(g);
@@ -1244,6 +1244,7 @@ function moveFocus(dx, dy) {
   if (dx && cur.tagName === 'SELECT') { cycle(cur, dx); return; }
   if (dx && cur.type === 'range') { cur.value = +cur.value + dx * (cur.max - cur.min) / 20; for (const t of ['input', 'change']) cur.dispatchEvent(new Event(t, { bubbles: true })); return; }
   const a = cur.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2;
+  const col = cur.closest('.duas>div'); // para cima e para baixo não pula de coluna
   let best = null, score = Infinity;
   for (const e of all) {
     if (e === cur) continue;
@@ -1251,7 +1252,7 @@ function moveFocus(dx, dy) {
     // distância de lado conta só o que falta para os dois se alinharem
     const off = dx ? Math.max(0, Math.abs(y) - (a.height + b.height) / 2) : Math.max(0, Math.abs(x) - (a.width + b.width) / 2);
     if (ahead < 4) continue;
-    const d = ahead + off * 3 + Math.abs(dx ? y : x) * 0.05;
+    const d = ahead + off * (dx ? 3 : 0.15) + Math.abs(dx ? y : x) * 0.05 + (dy && e.closest('.duas>div') !== col ? 400 : 0);
     if (d < score) { score = d; best = e; }
   }
   if (best) { best.focus(); best.scrollIntoView({ block: 'nearest' }); beep(1500, 0.025, 'sine', 0.035); }

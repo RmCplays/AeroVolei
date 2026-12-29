@@ -168,9 +168,9 @@ input[type=text]:focus{border-color:var(--sun);background:#ffffff1f}input::place
 #big.faixa::before{content:"";position:absolute;z-index:-1;inset:0 20%;transform:var(--sk);background:var(--azul);border-radius:.2rem}#big.t1::before{background:var(--laranja)}
 #small{position:absolute;top:calc(14% + 8.2rem);left:0;width:100%;font-size:1.25rem;font-weight:600;text-shadow:0 .1rem .4rem #000}#big.faixa+#small{top:calc(14% + 7.6rem)}
 #feito{position:absolute;top:5.4rem;left:50%;transform:translateX(-50%);font:italic 800 1.7rem/1 var(--cond);text-transform:uppercase;color:var(--sun);text-shadow:0 .1rem .4rem #000c;opacity:0}
-.turbo{position:absolute;bottom:1.6rem;right:1.8rem;width:8.6rem;height:8.6rem}#boost1.esq{right:auto;left:1.8rem}
-.turbo svg{position:absolute;inset:0;transform:rotate(135deg)}.turbo circle{fill:#0a0f18b8;stroke:#ffffff26;stroke-width:9;stroke-dasharray:75 100}.turbo circle+circle{fill:none;stroke:var(--sun)}.turbo.pouco circle+circle{stroke:var(--bad)}
-.turbo b{position:absolute;inset:2.4rem 0 auto;font:italic 800 3.1rem/1 var(--cond);font-variant-numeric:tabular-nums}.turbo small{position:absolute;inset:auto 0 1rem;font:600 .95rem/1 var(--cond);letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+.medidor{position:absolute;bottom:1.6rem;right:1.8rem;width:8.6rem;height:8.6rem}#boost1.esq{right:auto;left:1.8rem}
+.medidor svg{position:absolute;inset:0;transform:rotate(135deg)}.medidor circle{fill:#0a0f18b8;stroke:#ffffff26;stroke-width:9;stroke-dasharray:75 100}.medidor circle+circle{fill:none;stroke:var(--sun)}.medidor.pouco circle+circle{stroke:var(--bad)}
+.medidor b{position:absolute;inset:2.4rem 0 auto;font:italic 800 3.1rem/1 var(--cond);font-variant-numeric:tabular-nums}.medidor small{position:absolute;inset:auto 0 1rem;font:600 .95rem/1 var(--cond);letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
 body:has(#end:not([hidden])) #hud,body:has(#menu:not([hidden])) #hud,body:has(#pause:not([hidden])) #hud>:not(#score){visibility:hidden}
 #p2name{position:absolute;top:0;bottom:0;left:50%;width:.25rem;margin-left:-.12rem;background:var(--ink)}
 #cam{position:absolute;bottom:1.5rem;left:50%;transform:translateX(-50%);display:flex;gap:1.3rem;white-space:nowrap;font-size:.95rem;font-weight:600;padding:.5rem 1rem;background:#0a0f18b8;border-radius:.2rem;transition:opacity .4s}#cam span{display:flex;gap:.45rem;align-items:center}
@@ -237,7 +237,7 @@ body:has(#end:not([hidden])) #hud,body:has(#menu:not([hidden])) #hud,body:has(#p
   <div id="p2name" hidden></div>
   <div id="score"><div class="t0"><em>Azul<div class="toques" id="tq0"><i></i><i></i><i></i></div></em><span id="s0">0</span></div><div id="meta"><b id="mnum"></b>pontos</div><div class="t1"><em>Laranja<div class="toques" id="tq1"><i></i><i></i><i></i></div></em><span id="s1">0</span></div></div>
   <div id="aim" hidden></div><div id="nose" hidden></div><div id="feito"></div><div id="big"></div><div id="small"></div><div id="cam"></div>
-  <div class="turbo" id="boost1"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" pathLength="100"/><circle cx="50" cy="50" r="44" pathLength="100"/></svg><b></b><small>Turbo</small></div><div class="turbo" id="boost2" hidden><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" pathLength="100"/><circle cx="50" cy="50" r="44" pathLength="100"/></svg><b></b><small>Turbo</small></div>
+  <div class="medidor" id="boost1"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" pathLength="100"/><circle cx="50" cy="50" r="44" pathLength="100"/></svg><b></b><small>Turbo</small></div><div class="medidor" id="boost2" hidden><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" pathLength="100"/><circle cx="50" cy="50" r="44" pathLength="100"/></svg><b></b><small>Turbo</small></div>
 </div>
 <div id="fps" hidden></div>
 <div class="screen side" id="menu">
