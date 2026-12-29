@@ -9,7 +9,7 @@ if (what === 'menus') {
   const p = await open(br, { w: 1280, h: 720, name: 'Piloto', init: `try { localStorage.setItem('avolei.video', '{"modo":"alto"}') } catch {}` }); await p.mouse.click(1000, 300); await wait(2500); await p.screenshot({ path: file('menu') });
   for (const id of ['play', 'private', 'custom', 'replays', 'tutorial', 'options']) { await p.click('#go-' + id); await wait(500); await p.screenshot({ path: file('menu-' + id) }); if (id === 'options') for (const t of ['audio', 'pilotar']) { await p.click('#ot-' + t); await wait(300); await p.screenshot({ path: file('menu-options-' + t) }); } await p.click(`#${id} .back`); }
 } else if (what === 'mapas') { // npm run shots -- mapas floresta,neve alto  (nível de vídeo opcional)
-  const nivel = process.argv[4] || 'alto', ids = process.argv[3]?.split(',');
+  const nivel = process.argv[4] || 'alto', ids = process.argv[3] ? process.argv[3].split(',') : null;
   const p = await open(br, { w: 1280, h: 720, init: `try { localStorage.setItem('avolei.video', '{"modo":"${nivel}"}') } catch {}` });
   p.on('console', m => { if (['error', 'warning'].includes(m.type()) && !/GPU stall|swiftshader|fallback/i.test(m.text())) console.log(m.text().slice(0, 1500)); });
   for (const id of await p.$$eval('#bmap option', o => o.map(x => x.value).filter(v => v !== 'random'))) {

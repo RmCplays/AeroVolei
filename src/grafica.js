@@ -37,6 +37,8 @@ export function ruido() {
   return noiseTex;
 }
 
+/** leve = "Detalhes do cenário" no mínimo: materiais e formas mais baratos */
+export const ajuste = { leve: false };
 export const tempo = { value: 0 }; // relógio dos efeitos de vento, água e céu
 const skyUniforms = { top: { value: c3(0) }, horizon: { value: c3(0) }, ground: { value: c3(0) }, sunCol: { value: c3(0) }, sunDir: { value: new THREE.Vector3(0, 1, 0) },
   stars: { value: 0 }, nebula: { value: 0 }, wisps: { value: 0 }, below: { value: 0 }, disc: { value: 1 }, noise: { value: null }, time: tempo };
@@ -135,11 +137,12 @@ export function criarGrafica(renderer, scene) {
 
   // sem brilho, a passagem extra só é usada se a tela foi criada com o outro tipo de borda
   const aa = renderer.getContext().getContextAttributes()?.antialias ? 1 : 0, usaPost = () => canHdr && (cfg.brilho || cfg.bordas !== aa);
+  let quadro = 0;
   const gfx = {
     sun,
     /** aplica as configurações sem reiniciar o jogo */
     usar(c) {
-      cfg = c; sun.castShadow = c.sombras > 0;
+      cfg = c; ajuste.leve = !c.cenario; sun.castShadow = c.sombras > 0;
       const s = [512, 1024, 2048, 4096][c.sombras];
       if (sun.shadow.mapSize.x !== s) { sun.shadow.mapSize.set(s, s); sun.shadow.map?.dispose(); sun.shadow.map = null; }
       if (!usaPost()) drop();
@@ -150,7 +153,7 @@ export function criarGrafica(renderer, scene) {
       dir.set(...l.dir).normalize();
       const u = skyUniforms;
       u.top.value.set(l.top); u.horizon.value.set(l.horizon); u.ground.value.set(l.chao); u.sunCol.value.set(l.sol).multiplyScalar(l.brilho ?? 1); u.sunDir.value.copy(dir);
-      u.stars.value = l.estrelas ?? 0; u.nebula.value = l.nebulosa ?? 0; u.wisps.value = l.veu ?? 0;
+      u.stars.value = l.estrelas ?? 0; u.nebula.value = l.nebulosa ?? 0; u.wisps.value = ajuste.leve ? 0 : l.veu ?? 0;
       sun.color.set(l.sol); sun.intensity = l.forca ?? 3.2;
       hemi.color.set(l.ceu ?? l.horizon); hemi.groundColor.set(l.chao).lerp(c3(0xffffff), 0.22); hemi.intensity = l.sombra ?? 1.4;
       rim.color.set(l.horizon); rim.intensity = l.contra ?? 0.7; rim.position.set(-dir.x * 50, 22, -dir.z * 50 - 20);
@@ -168,7 +171,8 @@ export function criarGrafica(renderer, scene) {
     desenhar(n, f, nomes) {
       const w = innerWidth / n, post = usaPost();
       renderer.info.autoReset = false; renderer.info.reset();
-      const cams = [];
+      const cams = [], par = quadro++ % 2;
+      renderer.shadowMap.autoUpdate = cfg.sombras > 1 || par === 0; // sombras médias: atualizadas em quadros alternados
       if (post) targets();
       for (let i = 0; i < n; i++) {
         const cam = cams[i] = f(i); cam.layers.set(0);
@@ -197,9 +201,10 @@ export function criarGrafica(renderer, scene) {
 }
 
 /** nível inicial: placas fracas ou sem aceleração começam mais leves; quem decide de verdade é a medição durante o jogo */
-export function nivelInicial(renderer) {
+export function nivelInicial() {
   try {
-    const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info'), name = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+    const gl = document.createElement('canvas').getContext('webgl2'), ext = gl.getExtension('WEBGL_debug_renderer_info'), name = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
     if (/swiftshader|llvmpipe|software|basic render/i.test(name)) return 'baixo';
     if (/intel.*(hd|uhd)|mali|adreno|powervr/i.test(name)) return 'medio';
   } catch { }

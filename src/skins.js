@@ -5,6 +5,7 @@ import { LIVERIES, liveryCanvases, liveryThumb } from './liveries.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { TessellateModifier } from 'three/examples/jsm/modifiers/TessellateModifier.js';
 import { juntar } from './cenario.js';
+import { ajuste } from './grafica.js';
 
 export const TEAM = [0x3f74ad, 0xc9732f];
 export const COLORS = [['Do time', null], ['Vermelho', 0x9e3330], ['Vinho', 0x672736], ['Laranja', 0xc06c2e], ['Amarelo', 0xcba63f], ['Dourado', 0x9d834d],
@@ -112,7 +113,7 @@ function fuse(group, meshes, attrs = []) {
 /* ================= materiais ================= */
 const paintMat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.38, metalness: 0.05, ...o });
 /** lataria: tinta com verniz por cima */
-const coat = (color, o = {}) => new THREE.MeshPhysicalMaterial({ color, roughness: 0.55, metalness: 0, clearcoat: 0.32, clearcoatRoughness: 0.24, envMapIntensity: 0.65, specularIntensity: 0.45, ...o });
+const coat = (color, o = {}) => ajuste.leve ? paintMat(color, { roughness: 0.45, polygonOffset: !!o.polygonOffset, polygonOffsetFactor: o.polygonOffsetFactor ?? 0 }) : new THREE.MeshPhysicalMaterial({ color, roughness: 0.55, metalness: 0, clearcoat: 0.32, clearcoatRoughness: 0.24, envMapIntensity: 0.65, specularIntensity: 0.45, ...o });
 const soft = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.55, ...o });
 const metal = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.25, metalness: 0.9, ...o });
 const glassMat = (color, opacity, o = {}) => new THREE.MeshStandardMaterial({ color, transparent: true, opacity, roughness: 0.05, metalness: 0, depthWrite: false, envMapIntensity: 2.2, ...o });
@@ -402,7 +403,7 @@ function surface(nu, nv, f, flip = false) {
   return g;
 }
 const hull = (z0, z1, grow = 0, a0 = -Math.PI, a1 = Math.PI) => {
-  const nu = Math.ceil((z1 - z0) * 7) + 2, nv = 36;
+  const nu = Math.ceil((z1 - z0) * (ajuste.leve ? 4 : 7)) + 2, nv = ajuste.leve ? 20 : 36;
   const g = surface(nu, nv, (u, v) => {
     const z = z0 + (z1 - z0) * u, [rx, ry, cy] = bodyAt(z), a = a0 + (a1 - a0) * v;
     return [Math.sin(a) * (rx + grow), cy + Math.cos(a) * (ry + grow), z];
@@ -421,7 +422,7 @@ function wingShape({ root, span, chord, taper, sweep, y, dihedral, thick, fillet
 }
 const foil = u => 5 * (0.2969 * Math.sqrt(u) - 0.126 * u - 0.3516 * u * u + 0.2843 * u ** 3 - 0.1036 * u ** 4);
 function wingGeo(shape, s0, s1, side) {
-  return surface(Math.max(2, Math.ceil((s1 - s0) * 22)), 22, (i, j) => {
+  return surface(Math.max(2, Math.ceil((s1 - s0) * (ajuste.leve ? 12 : 22))), ajuste.leve ? 12 : 22, (i, j) => {
     const s = s0 + (s1 - s0) * i, w = shape(s), top = j <= 0.5, q = top ? j * 2 : (1 - j) * 2, u = (1 - Math.cos(q * Math.PI)) / 2;
     return [side * w.x, w.y + (top ? 1 : -1) * foil(u) * w.t, w.lead - w.c * u];
   }, side < 0);
@@ -442,7 +443,7 @@ export function planeMesh(team, mine, skin) {
   add(g, new THREE.CylinderGeometry(0.4, 0.4, 0.26, 32, 1, true).toNonIndexed(), soft(0x11151d, { side: THREE.BackSide }), 0, 0, 1.8, Math.PI / 2);
   add(g, new THREE.CircleGeometry(0.4, 32), dark, 0, 0, 1.7);
   // motor radial à vista dentro do capô
-  for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2, c = add(g, new THREE.CylinderGeometry(0.052, 0.062, 0.2, 10), steel, Math.sin(a) * 0.27, Math.cos(a) * 0.27, 1.8, 0, 0, -a); c.rotation.order = 'ZYX'; for (const h of [-0.05, 0, 0.05]) add(g, new THREE.CylinderGeometry(0.075, 0.075, 0.014, 8), dark, Math.sin(a) * (0.27 + h), Math.cos(a) * (0.27 + h), 1.8, 0, 0, -a); }
+  for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2, c = add(g, new THREE.CylinderGeometry(0.052, 0.062, 0.2, 10), steel, Math.sin(a) * 0.27, Math.cos(a) * 0.27, 1.8, 0, 0, -a); c.rotation.order = 'ZYX'; if (!ajuste.leve) for (const h of [-0.05, 0, 0.05]) add(g, new THREE.CylinderGeometry(0.075, 0.075, 0.014, 8), dark, Math.sin(a) * (0.27 + h), Math.cos(a) * (0.27 + h), 1.8, 0, 0, -a); }
   add(g, new THREE.SphereGeometry(0.17, 18, 10), brass, 0, 0, 1.76).scale.z = 0.8;
   for (const z of [-1.12, -0.8]) { const [rx, ry, cy] = bodyAt(z); add(g, new THREE.TorusGeometry(1, 0.045, 6, 36), ring, 0, cy, z).scale.set(rx + 0.025, ry + 0.025, 0.6); }
   // tomada de ar sob o motor e radiador na barriga
@@ -480,11 +481,11 @@ export function planeMesh(team, mine, skin) {
   const cockpit = new THREE.Group(); cockpit.position.set(0, aqua ? 0.36 : 0.41, 0.24); cockpit.scale.setScalar(aqua ? 0.85 : 0.64); g.add(cockpit);
   COCKPITS[s.cockpit][2](cockpit);
   mute(cockpit); compact(cockpit);
-  if (!aqua) add(g, new THREE.SphereGeometry(0.52, 24, 16), glassMat(0xcfe6f2, 0.16, { envMapIntensity: 2.4 }), 0, 0.88, 0.24);
+  if (!aqua) add(g, new THREE.SphereGeometry(0.52, ajuste.leve ? 16 : 24, ajuste.leve ? 10 : 16), glassMat(0xcfe6f2, 0.16, { envMapIntensity: 2.4 }), 0, 0.88, 0.24);
   // hélice com cubo arredondado
   const propeller = new THREE.Group(); propeller.position.z = 2.02; g.add(propeller);
   add(propeller, new THREE.LatheGeometry(Array.from({ length: 9 }, (_, i) => { const t = i / 8; return new THREE.Vector2(0.24 * Math.sqrt(Math.max(0, 1 - t * t)), t * 0.46); }), 20), ring, 0, 0, -0.05, Math.PI / 2);
-  const blade = surface(16, 10, (i, j) => { const r = 0.12 + i * 1.02, c = 0.24 * Math.sqrt(Math.max(0, 1 - (2 * i - 1.05) ** 2 * 0.86)), a = j * Math.PI * 2, tw = 0.75 - i * 0.45, x = Math.cos(a) * c / 2, z = Math.sin(a) * 0.022; return [x * Math.cos(tw) - z * Math.sin(tw), r, x * Math.sin(tw) + z * Math.cos(tw)]; });
+  const blade = surface(ajuste.leve ? 7 : 16, ajuste.leve ? 6 : 10, (i, j) => { const r = 0.12 + i * 1.02, c = 0.24 * Math.sqrt(Math.max(0, 1 - (2 * i - 1.05) ** 2 * 0.86)), a = j * Math.PI * 2, tw = 0.75 - i * 0.45, x = Math.cos(a) * c / 2, z = Math.sin(a) * 0.022; return [x * Math.cos(tw) - z * Math.sin(tw), r, x * Math.sin(tw) + z * Math.cos(tw)]; });
   { // pás escuras com a ponta amarela
     const p = blade.attributes.position, col = new Float32Array(p.count * 3), a = new THREE.Color(0x1a1e27), b = new THREE.Color(0xd9a92e);
     for (let i = 0; i < p.count; i++) (p.getY(i) > 0.97 ? b : a).toArray(col, i * 3);
@@ -493,7 +494,7 @@ export function planeMesh(team, mine, skin) {
   const bladeMat = soft(0xffffff, { vertexColors: true, roughness: 0.35 });
   for (let i = 0; i < 3; i++) add(propeller, blade.clone(), bladeMat, 0, 0, 0.06, 0, 0, i * Math.PI * 2 / 3);
   blade.dispose(); fuse(propeller, propeller.children.filter(o => o.material === bladeMat), ['color']);
-  add(propeller, new THREE.RingGeometry(0.3, 1.14, 28), glow(0xdfe8ff, { transparent: true, opacity: 0.07, side: THREE.DoubleSide, depthWrite: false }), 0, 0, 0.07);
+  add(propeller, new THREE.RingGeometry(0.3, 1.14, 28), glow(0xdfe8ff, { transparent: true, opacity: 0.045, side: THREE.DoubleSide, depthWrite: false }), 0, 0, 0.07);
   // turbo: chama em camadas
   const flame = new THREE.Group(); flame.position.set(0, 0.12, -2.12); flame.rotation.x = -Math.PI / 2; g.add(flame);
   const flameColor = COLORS[s.turbo][1], dim = s.turbo === 17;
@@ -510,7 +511,7 @@ export function planeMesh(team, mine, skin) {
   applyLivery(g.children.filter(o => painted.includes(o.material)), painted, s.decal);
   fuse(g, g.children.filter(o => painted.includes(o.material)), ['livPos', 'livNor']);
   fuse(g, g.children.filter(o => o.isMesh && [ring, dark, steel, burnt, brass].includes(o.material) && !o.children.length));
-  g.traverse(o => { if (o.isMesh && !o.material.transparent) o.castShadow = o.receiveShadow = true; });
+  g.traverse(o => { if (o.isMesh && !o.material.transparent) { o.castShadow = true; o.receiveShadow = !!o.material.isMeshStandardMaterial; } });
   // marcador acima: seta verde no seu avião; nos outros, losango na cor do time
   if (mine) add(g, cone(0.2, 0.36, 4), glow(0x6dff9a), 0, 2.35, 0, Math.PI);
   else if (team !== null) add(g, new THREE.OctahedronGeometry(0.2), glow(TEAM[team]), 0, 2.4, 0);

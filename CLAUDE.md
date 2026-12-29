@@ -18,6 +18,7 @@ Site: https://rmcplays.github.io/AeroVolei/ (GitHub Pages, publica sozinho a cad
 - Cabine: cúpula pequena (tamanho do aquário), sem faixa ou armação, só a cabeça do piloto aparece.
 - Pilotos com animação sutil (piscar, balançar pouco, bolhas), sem pesar nem poluir a tela.
 - Tutorial com mais imagem do que texto.
+- Meta gráfica: nível do ROB RUN, da Kefir (pedido em 29/12/2026), sempre **sem comprometer o desempenho**.
 
 ### Controles e câmera
 - O mouse **nunca** gira a câmera. Ela fica na bola ou para a frente, atrás do avião, como no Rocket League.
@@ -37,6 +38,7 @@ npm run build                 # gera index.html a partir de src/
 npm test                      # gera e roda os testes (uns 4 min)
 npm test -- fila              # só os testes com "fila" no nome
 npm run shots -- menus        # imagens em tests/out/ (menus | mapas | pinturas)
+npm run shots -- mapas floresta,neve baixo   # só esses mapas, nesse nível de vídeo
 ```
 
 O `index.html` é gerado e **vai no commit**: é ele que o site serve. Nunca editar à mão.
@@ -53,12 +55,14 @@ Se a sessão só puder enviar para outro branch, abrir um pull request e avisar 
 - `src/page.html`: HTML e CSS; o build coloca o JS em `/*JS*/`.
 - `src/fontes/`: letras do jogo (licença OFL), embutidas no `index.html` pelo build.
 - `src/skins.js`: aviões, cabines, cores. `src/liveries.js`: 44 pinturas. `src/sculpt.js`: formas orgânicas.
-- `src/maps.js`: 10 mapas. `src/court.js`: bola e rede. `src/studio.js`: render dos modelos para imagens, fora do jogo.
+- `src/video.js`: opções de vídeo, níveis prontos e o ajuste automático. `src/grafica.js`: aplica as opções (sol, sombra, brilho, céu, cor final).
+- `src/maps.js`: 10 mapas, cada um com sua `luz`. `src/cenario.js`: peças dos mapas (terreno, água, plantas, nuvens). `src/efeitos.js`: faíscas e rastros das asas.
+- `src/court.js`: bola, rede, quadra e arquibancada. `src/studio.js`: render dos modelos para imagens, fora do jogo.
 - `src/musica.js`: tocador da trilha (fila aleatória, nome e barra no menu). `src/musicas.js`: lista das faixas. `musicas/`: os MP3 e `CREDITOS.md` com a origem de cada um.
 - `docs/imagens/`: imagens do jogo guardadas a pedido do RmC, não apagar. O `README.md` de lá separa o visual atual do histórico recusado.
 - `tests/`: `lib.mjs` (apoio), `run.mjs` (testes), `shots.mjs` (imagens).
 
-`window.__avolei` expõe `game` e `mode` para os testes.
+`window.__avolei` expõe para os testes `game`, `mode`, `video`, `info` (triângulos e chamadas) e `foto` (câmera parada: `[posição, alvo]`).
 
 ## Como funciona
 
@@ -68,6 +72,7 @@ Se a sessão só puder enviar para outro branch, abrir um pull request e avisar 
 - **Música:** 30 eletrônicas CC0, sem repetir até tocar todas; o navegador só deixa começar após o primeiro clique ou tecla. Só entram faixas cuja licença permita redistribuir num jogo público: muita "no copyright" do YouTube só vale para vídeos. Para somar uma: MP3 160 kbps em cerca de -13 LUFS, linha em `musicas.js` e em `CREDITOS.md`. O teste confere se lista e pasta batem.
 - **Pontos:** salvos só no navegador (`localStorage`), portanto adulteráveis.
 - **Pinturas:** desenhadas em vista de cima e de lado e projetadas no avião. As duas vistas se encontram na fuselagem, então faixas precisam bater em z nas duas. Padrões contínuos usam `both()`.
+- **Vídeo:** começa em Baixo sem placa de vídeo, Médio em placa integrada e Alto no resto; no automático, desce sozinho se os quadros demorarem. Todo efeito novo precisa de um nível em que desliga.
 - **Replay:** 20 quadros por segundo em JSON (`.aeroreplay`). O arquivo pode vir de estranhos: `parseReplay` valida tudo. Mudou o formato? Suba `v` e mantenha a leitura do antigo.
 
 ## Cuidados já aprendidos
@@ -79,10 +84,15 @@ Se a sessão só puder enviar para outro branch, abrir um pull request e avisar 
 - `getGamepads`, `localStorage` e `requestPointerLock` podem lançar erro: manter em try/catch.
 - Com o mouse preso, o Esc só solta o mouse; quem abre a pausa é o `pointerlockchange`.
 - Faces da fuselagem viradas do avesso deixam o avião "transparente" no meio.
+- Nível Baixo (`ajuste.leve`): formas mais simples, sem sombra nem brilho, custo igual ao do jogo antigo. O teste "gráficos" limita triângulos e chamadas por mapa: não subir o limite para caber algo novo.
+- O marcador de time precisa ser o último filho do avião. Nomes ficam na camada 1, desenhados por cima da imagem final.
+- Cenário repetido vai por `muitos` e peça parada por `Obra` (`cenario.js`), que juntam tudo em poucas chamadas.
 - Os testes rodam sem placa de vídeo: lentidão ali não mede o jogo, e uma página atrás de outra acumula memória. Fechar páginas e evitar mais de 3 abertas.
 
 ## Ainda não verificado
 
 - Online e fila só foram testados em servidor local, nunca pela internet. Em redes que bloqueiam conexão direta pode falhar (não há servidor TURN próprio).
 - A sensação do mouse foi testada só com movimentos simulados; depende do retorno do RmC.
+- O desempenho dos gráficos novos só foi medido sem placa de vídeo; falta retorno de um computador comum.
+- O visual do ROB RUN foi seguido por descrições: as imagens dele não abriram no ambiente. Os modelos são feitos em código, porque o Meshy estava bloqueado na rede.
 - O som nunca foi ouvido: as músicas foram escolhidas por medição de ritmo, energia e estilo, e dependem do gosto do RmC. O vídeo de replay sai sem som.

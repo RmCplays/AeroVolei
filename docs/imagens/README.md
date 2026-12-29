@@ -1,6 +1,18 @@
 # Imagens do Aero Vôlei
 
-## Como o jogo está (v0.1.10)
+## Como o jogo está (v0.1.12)
+
+### Menu
+![Menu](15-menu-0.1.12.jpg)
+### Opções de vídeo
+![Opções de vídeo](16-opcoes-de-video.jpg)
+### Aviões
+![Aviões](17-avioes-0.1.12.jpg)
+### Mapas (nível Alto)
+![Mapas](14-mapas-0.1.12.jpg)
+
+## Até a v0.1.11 (aprovado na época; pinturas e cabines continuam valendo, com modelos e luz novos)
+
 
 ### Menu
 ![Menu](10-menu-atual.png)

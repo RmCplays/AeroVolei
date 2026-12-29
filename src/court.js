@@ -60,7 +60,7 @@ function paredes() {
   const list = [wall(HW * 2, H, 0, H / 2, -HL, 0), wall(HW * 2, H, 0, H / 2, HL, Math.PI), wall(HL * 2, H, -HW, H / 2, 0, Math.PI / 2), wall(HL * 2, H, HW, H / 2, 0, -Math.PI / 2), wall(HW * 2, HL * 2, 0, H, 0, 0, Math.PI / 2)];
   const u = { bola: { value: new THREE.Vector3(0, 99, 0) }, av: { value: Array.from({ length: 6 }, () => new THREE.Vector3(0, 999, 0)) }, toque: { value: new THREE.Vector4(0, 0, 0, 99) }, tempo };
   const m = new THREE.ShaderMaterial({
-    uniforms: u, transparent: true, depthWrite: false, side: THREE.DoubleSide, extensions: { derivatives: true },
+    defines: {}, uniforms: u, transparent: true, depthWrite: false, side: THREE.DoubleSide, extensions: { derivatives: true },
     vertexShader: 'varying vec3 vW, vN; void main() { vW = position; vN = abs(normal); gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
     fragmentShader: /* glsl */`
       uniform vec3 bola, av[6]; uniform vec4 toque; uniform float tempo; varying vec3 vW, vN;
@@ -69,14 +69,18 @@ function paredes() {
       void main() {
         vec3 passo = vec3(6.5, 8.0, 9.0), q = vW + vec3(${HW}.0, 0.0, 0.0), d = abs(q - passo * floor(q / passo + 0.5)); float g = 0.0;
         if (vN.x < 0.5) g = max(g, linha(d.x, 0.035)); if (vN.y < 0.5) g = max(g, linha(d.y, 0.035)); if (vN.z < 0.5) g = max(g, linha(d.z, 0.035));
+        vec3 c = mix(vec3(0.20, 0.52, 1.0), vec3(1.0, 0.46, 0.14), smoothstep(-0.05, 0.05, vW.z)); float some = smoothstep(2.0, 13.0, distance(cameraPosition, vW)); // a parede some quando a câmera encosta nela
+        #ifdef LEVE
+        float a = (g * (0.3 + 0.5 * exp(-pow(distance(vW, bola) / 7.0, 2.0)))) * some;
+        if (a < 0.01) discard; gl_FragColor = vec4(c, a);
+        #else
         float perto = exp(-pow(distance(vW, bola) / 7.0, 2.0)) * 1.1; for (int i = 0; i < 6; i++) perto += exp(-pow(distance(vW, av[i]) / 4.5, 2.0)) * 0.7;
         float raio = toque.w * 26.0, onda = exp(-pow((distance(vW, toque.xyz) - raio) / 1.6, 2.0)) * max(0.0, 1.0 - toque.w * 1.4);
         vec2 h = vN.x > 0.5 ? vW.zy : vN.y > 0.5 ? vW.xz : vW.xy; float e = hex(h), w = fwidth(e), rede = smoothstep(0.05 + w, 0.05, e) * smoothstep(0.35, 0.1, w);
-        vec3 c = mix(vec3(0.20, 0.52, 1.0), vec3(1.0, 0.46, 0.14), smoothstep(-0.05, 0.05, vW.z));
         float brilho = clamp(perto, 0.0, 1.4) + onda, base = exp(-vW.y * 0.55) * 0.16 * step(vN.y, 0.5);
         float a = g * (0.26 + brilho * 0.5) + rede * brilho * 0.55 + brilho * 0.07 + base;
-        a *= smoothstep(2.0, 13.0, distance(cameraPosition, vW)); // a parede some quando a câmera encosta nela
-        gl_FragColor = vec4(c * (1.0 + brilho * 1.3), min(a, 0.95));
+        gl_FragColor = vec4(c * (1.0 + brilho * 1.3), min(a, 0.95) * some);
+        #endif
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
@@ -135,7 +139,7 @@ function torcedor() {
 export function criarArena(scene) {
   const g = new THREE.Group(), stands = new THREE.Group(), lamps = new THREE.Group(); scene.add(g); g.add(stands, lamps);
   const o = new Obra(g), X = HW + 4, Z = HL + 4;
-  g.add(piso());
+  const chao = piso(), polido = chao.material, simples = new THREE.MeshLambertMaterial({ map: polido.map }); g.add(chao);
   // base com quina chanfrada, friso e fita de luz na cor de cada lado
   o.por(caixa(X * 2 + 1, 1.2, Z * 2 + 1, 0.3, 2), 0x3b424f, 0, -0.62, 0, 0, 0, 0, { mat: 'liso' });
   for (const s of [-1, 1]) {
@@ -200,7 +204,9 @@ export function criarArena(scene) {
   return {
     g,
     /** cada mapa escolhe se tem arquibancada; as configurações podem esconder a plateia */
-    ajustar({ arquibancada = true, plateia = true }) { stands.visible = lamps.visible = arquibancada; crowd.forEach(m => m.visible = !!plateia); },
+    ajustar({ arquibancada = true, plateia = true, leve = false }) {
+      chao.material = leve ? simples : polido;
+      const m = walls.o.material; if (!!m.defines.LEVE !== leve) { if (leve) m.defines.LEVE = 1; else delete m.defines.LEVE; m.needsUpdate = true; } stands.visible = lamps.visible = arquibancada; crowd.forEach(m => m.visible = !!plateia); },
     toque(x, y, z) { walls.u.toque.value.set(x, y, z, 0); },
     festejar() { festa.value = 1; },
     animar(dt, bola, planes) {

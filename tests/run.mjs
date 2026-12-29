@@ -1,5 +1,5 @@
 // npm test            roda tudo
-// npm test -- fila    roda só os testes com "fila" no nome
+// npm test -- fila    roda só os testes com "fila" no nome (vários: fila,mouse)
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -138,6 +138,20 @@ test('sala privada sem bots: só as pessoas', async () => {
   await room(a, [b], '-1'); await a.click('#start'); await until('começar', async () => (await info(b)).mode === 'client');
   assert.deepEqual((await info(b)).humans.sort(), ['Ana', 'Bia']); return [a, b];
 });
+test('gráficos: todos os mapas abrem no baixo e no alto, sem erro, sem acumular memória e dentro do limite de desenho', async () => {
+  for (const [modo, maxTri, maxCalls] of [['baixo', 330e3, 260], ['alto', 800e3, 420]]) {
+    const p = await open(br, { init: `try { localStorage.setItem('avolei.video', '{"modo":"${modo}"}') } catch {}` }), bad = [];
+    p.on('console', m => { if (m.type() === 'error' && /THREE|shader|WebGL/i.test(m.text())) bad.push(m.text().slice(0, 300)); });
+    await p.click('#go-private'); await p.click('#go-bot'); let first;
+    for (const id of await p.$$eval('#bmap option', o => o.map(x => x.value).filter(v => v !== 'random'))) {
+      await p.selectOption('#bmap', id); await p.click('#solo'); await until('desenhar ' + id, () => p.evaluate(() => window.__avolei.info.render.calls > 40));
+      await wait(700); const i = await p.evaluate(() => { const { render: r, memory: m } = window.__avolei.info; return { tri: r.triangles, calls: r.calls, geo: m.geometries }; });
+      first ??= i.geo; assert.ok(i.tri < maxTri && i.calls < maxCalls, `${modo} ${id}: ${JSON.stringify(i)}`); assert.ok(i.geo < first + 90, `${id} acumulou formas: ${i.geo}`);
+      await p.evaluate(() => { document.exitPointerLock(); document.querySelector('#quit').click(); document.querySelector('#go-private').click(); document.querySelector('#go-bot').click(); });
+    }
+    assert.deepEqual([...bad, ...p.errs], []); await p.context().close();
+  }
+});
 const queue = async (ps, n) => { for (const p of ps) { await p.click('#go-play'); await p.click('#mm' + n); await wait(1500); } await until('fila formar partida', async () => { for (const p of ps) if (!['host', 'client'].includes((await info(p)).mode)) return false; return true; }, 70000); };
 test('fila 1v1: acha partida e atualiza os pontos', async () => {
   const ps = [await open(br, { name: 'Ana', query }), await open(br, { name: 'Bia', query })]; await queue(ps, 1);
@@ -153,9 +167,9 @@ test('fila 2v2 com 3 pessoas: bot completa; se o anfitrião cai, ninguém trava'
   await ps[i].context().close(); for (const p of rest) await until('voltar ao menu', async () => (await info(p)).mode === 'menu'); return rest;
 });
 
-const only = process.argv[2]; let failed = 0, ran = 0;
+const only = process.argv[2]?.split(','); let failed = 0, ran = 0;
 for (const [name, fn] of tests) {
-  if (only && !name.includes(only)) continue;
+  if (only && !only.some(o => name.includes(o))) continue;
   ran++; const t = Date.now();
   try { const pages = await fn() || []; for (const p of pages) assert.deepEqual(p.errs, [], 'erro na página'); console.log('ok   ', name, `(${((Date.now() - t) / 1000).toFixed(0)} s)`); }
   catch (e) { failed++; console.log('FALHA', name, '\n     ', e.message.split('\n').slice(0, 12).join('\n      ')); }

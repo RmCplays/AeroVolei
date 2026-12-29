@@ -16,8 +16,8 @@ const tag = (name, cls, ...kids) => { const e = document.createElement(name); if
 const store = { get(k, d) { try { return localStorage.getItem('avolei.' + k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('avolei.' + k, v); } catch { } } };
 
 /* ---------- cena ---------- */
-const aaInicial = (() => { try { const v = JSON.parse(store.get('video', '{}')); return v?.bordas !== 0; } catch { return true; } })();
-const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: aaInicial, powerPreference: 'high-performance' });
+const cfgVideo = criarVideo(store, nivelInicial(), c => aplicarVideo(c)); // a tela das opções fica no menu
+const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: !!cfgVideo.atual.bordas, powerPreference: 'high-performance' });
 const scene = new THREE.Scene(), gfx = criarGrafica(renderer, scene);
 
 const mat = (color, o = {}) => new THREE.MeshLambertMaterial({ color, ...o });
@@ -30,7 +30,7 @@ function lines(pts, color, opacity = 1) {
 }
 const arena = criarArena(scene), efeitos = criarEfeitos(scene);
 const ballMesh = buildBall(A.BR); scene.add(ballMesh);
-/* configurações de vídeo: a tela fica no menu; aqui cada opção vira efeito */
+/* configurações de vídeo: aqui cada opção vira efeito */
 let fpsMax = 0;
 function aplicarVideo(c) {
   gfx.usar(c); fpsMax = c.fps;
@@ -41,9 +41,8 @@ function aplicarVideo(c) {
 function cenario(id) {
   const c = cfgVideo.atual, m = setMap(scene, id, c.cenario);
   if (m) { gfx.ambiente(m.luz); renderer.shadowMap.needsUpdate = true; }
-  arena.ajustar({ arquibancada: (MAPS[id] ?? MAPS.espaco).arquibancada, plateia: c.plateia });
+  arena.ajustar({ arquibancada: (MAPS[id] ?? MAPS.espaco).arquibancada, plateia: c.plateia, leve: !c.cenario });
 }
-const cfgVideo = criarVideo(store, nivelInicial(renderer), aplicarVideo);
 const flat = (geo, color, opacity) => { const m = add(geo, glow(color, { transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false })); m.rotation.x = -Math.PI / 2; return m; };
 const shadow = flat(new THREE.CircleGeometry(A.BR, 28), 0x000000, 0.5);
 const landing = flat(new THREE.RingGeometry(2.3, 3.1, 36), 0xffe14a, 0.95);

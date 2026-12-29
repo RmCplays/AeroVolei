@@ -1,7 +1,7 @@
 // Peças para montar cenários: relevo, árvores, pedras, nuvens, água e um construtor que junta tudo em poucas malhas.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { ruido, tempo } from './grafica.js';
+import { ajuste, ruido, tempo } from './grafica.js';
 
 /* ---------- acaso repetível: o mesmo mapa sai sempre igual ---------- */
 let seed = 1;
@@ -231,14 +231,14 @@ function disco(altura, seg = 160) {
 /** altura(x, z, r) e pintura(x, y, z, inclinação) */
 export function relevo(g, altura, pintura, { grao = 0.3, escala = 0.045, facetas = false } = {}) {
   const geo = cor(disco(altura), (x, y, z, nx, ny) => pintura(x, y, z, ny)), m = fosco({ flatShading: facetas });
-  m.onBeforeCompile = sh => {
+  if (!ajuste.leve) m.onBeforeCompile = sh => {
     sh.uniforms.gr = { value: ruido() };
     sh.vertexShader = 'varying vec3 vW;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position;');
     sh.fragmentShader = 'varying vec3 vW; uniform sampler2D gr;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       float g1 = texture2D(gr, vW.xz * ${escala.toFixed(4)}).r, g2 = texture2D(gr, vW.xz * ${(escala * 0.23).toFixed(4)} + vW.y * 0.01).g, g3 = texture2D(gr, vW.xz * ${(escala * 5).toFixed(4)}).r;
       diffuseColor.rgb *= 1.0 + ((g1 - 0.5) * 1.1 + (g2 - 0.5) * 1.5 + (g3 - 0.5) * 0.7) * ${grao.toFixed(3)};`);
   };
-  m.customProgramCacheKey = () => 'relevo' + grao + escala;
+  m.customProgramCacheKey = () => 'relevo' + (ajuste.leve ? '' : grao + '/' + escala);
   const o = new THREE.Mesh(geo, m); o.receiveShadow = true; g.add(o); return o;
 }
 /** água com ondas, reflexo do céu e espuma na margem. fundo(x, z) = profundidade em metros */
@@ -287,7 +287,7 @@ export function nuvens(g, l, { n = 20, luz = 0xffffff, sombra, alto = [48, 105],
   });
   const out = [];
   for (let k = 0; k < 3; k++) {
-    const bl = []; for (let i = 0; i < 9; i++) { const x = (i - 4) * 0.42 + rnd(-0.1, 0.1), e = 1 - (x / 2.2) ** 2, r = (0.34 + rnd(0, 0.3)) * (0.5 + e * 0.6); bl.push(em(pelota(2, 0.16, 1.3, i + k * 9), x, r * 0.45 + rnd(0, 0.24) * e, rnd(-0.32, 0.32), r)); }
+    const bl = []; for (let i = 0; i < 9; i++) { const x = (i - 4) * 0.42 + rnd(-0.1, 0.1), e = 1 - (x / 2.2) ** 2, r = (0.34 + rnd(0, 0.3)) * (0.5 + e * 0.6); bl.push(em(pelota(ajuste.leve ? 1 : 2, 0.16, 1.3, i + k * 9), x, r * 0.45 + rnd(0, 0.24) * e, rnd(-0.32, 0.32), r)); }
     const geo = juntar(bl), p = geo.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) < 0) p.setY(i, p.getY(i) * 0.22); geo.computeVertexNormals();
     const list = []; for (let i = k; i < n; i += 3) { const a = i / n * 6.283 + rnd(-0.15, 0.15), r = rnd(...longe), s = rnd(...tam); list.push([Math.sin(a) * r, rnd(...alto), Math.cos(a) * r, [s * 1.25, s, s], a + rnd(-0.4, 0.4)]); }
     out.push(...muitos(g, geo, m, list, { sombra: false, setores: 2 }));

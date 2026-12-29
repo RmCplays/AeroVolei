@@ -21,7 +21,7 @@ function flores(g, alt, cores, n, livre) {
   muitos(g, flor(), folha(0.09), lugares(qtd(n), { min: 44, max: 100, junto: 12, livre }).map(([x, z]) => [x, alt(x, z), z, rnd(1.1, 1.9), rnd(0, TAU), cores[Math.floor(rnd(0, cores.length))]]), { sombra: false, setores: 5 });
 }
 const pedras = (g, alt, n, base, topo, { min = 48, max = 170, tam = [0.6, 3], livre } = {}) => [0, 1, 2].forEach(k => muitos(g, pedra(base, topo, k * 7 + 1, k ? 1 : 2), fosco(), lugares(Math.round(n / 3), { min, max, livre }).map(([x, z]) => { const s = rnd(...tam); return [x, alt(x, z) + s * 0.1, z, [s * rnd(0.8, 1.3), s * rnd(0.6, 1), s], rnd(0, TAU)]; })));
-const arvores = (g, alt, [geo, leve], n, { min = 58, max = 200, tam = [0.8, 1.5], livre, cores = [0xffffff, 0xd8e6c8], junto = 5, k = 0.012 } = {}) => muitos(g, geo, folha(k), lugares(qtd(n), { min, max, livre, junto }).map(([x, z]) => [x, alt(x, z) - 0.1, z, rnd(...tam), rnd(0, TAU), vario(...cores)]), { leve, perto: detalhe > 1 ? 100 : 72 });
+const arvores = (g, alt, [geo, leve], n, { min = 58, max = 200, tam = [0.8, 1.5], livre, cores = [0xffffff, 0xd8e6c8], junto = 5, k = 0.012 } = {}) => muitos(g, geo, folha(k), lugares(qtd(n), { min, max, livre, junto }).map(([x, z]) => [x, alt(x, z) - 0.1, z, rnd(...tam), rnd(0, TAU), vario(...cores)]), { leve, perto: [0, 72, 100][detalhe] });
 
 /** avião de passageiros: fuselagem com janelas, asas enflechadas e motores */
 function jato(o, x, z, ry, s, faixa, y = 0) {
