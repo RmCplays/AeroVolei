@@ -75,6 +75,7 @@ function paredes() {
         vec3 c = mix(vec3(0.20, 0.52, 1.0), vec3(1.0, 0.46, 0.14), smoothstep(-0.05, 0.05, vW.z));
         float brilho = clamp(perto, 0.0, 1.4) + onda, base = exp(-vW.y * 0.55) * 0.16 * step(vN.y, 0.5);
         float a = g * (0.26 + brilho * 0.5) + rede * brilho * 0.55 + brilho * 0.07 + base;
+        a *= smoothstep(2.0, 13.0, distance(cameraPosition, vW)); // a parede some quando a câmera encosta nela
         gl_FragColor = vec4(c * (1.0 + brilho * 1.3), min(a, 0.95));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
