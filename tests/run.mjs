@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { launch, peerServer, derrubar, open, info, until, finish, solo, room, wait, OUT, PAGE } from './lib.mjs';
+import { launch, peerServer, derrubar, REDE, LEVE, open, info, until, finish, solo, room, wait, OUT, PAGE } from './lib.mjs';
 import { makeGame, step } from '../src/sim.js';
 import { MUSICAS } from '../src/musicas.js';
 import { criarControles, criarConfiguracao, escolherMapa, identificar, PASSOS } from '../src/controles.js';
@@ -320,17 +320,70 @@ test('online: queda curta do servidor não derruba a sala nem a partida', async 
 });
 const queue = async (ps, n) => { for (const p of ps) { await p.click('#go-play'); await p.click('#mm' + n); await wait(1500); } await until('fila formar partida', async () => { for (const p of ps) if (!['host', 'client'].includes((await info(p)).mode)) return false; return true; }, 70000); };
 test('fila 1v1: acha partida e atualiza os pontos', async () => {
-  const ps = [await open(br, { name: 'Ana', query }), await open(br, { name: 'Bia', query })]; await queue(ps, 1);
+  const ps = [await open(br, { name: 'Ana', query, init: LEVE }), await open(br, { name: 'Bia', query, init: LEVE })]; await queue(ps, 1);
   const modes = await Promise.all(ps.map(async p => (await info(p)).mode)), host = ps[modes.indexOf('host')];
   await until('começar', () => started(host)); await finish(host);
   for (const p of ps) await until('fim', () => p.isVisible('#end'));
   assert.deepEqual((await Promise.all(ps.map(p => p.textContent('#endrank')))).map(t => t.split(' ')[0]).sort(), ['+25', '-20']); return ps;
 });
-test('fila 2v2 com 3 pessoas: bot completa; se o anfitrião cai, ninguém trava', async () => {
-  const ps = [await open(br, { name: 'Ana', query }), await open(br, { name: 'Bia', query }), await open(br, { name: 'Caio', query })]; await queue(ps, 2);
-  assert.equal((await info(ps[0])).humans.filter(n => n === 'bot').length, 1);
-  const modes = await Promise.all(ps.map(async p => (await info(p)).mode)), i = modes.indexOf('host'), rest = ps.filter((_, k) => k !== i);
-  await ps[i].context().close(); for (const p of rest) await until('voltar ao menu', async () => (await info(p)).mode === 'menu'); return rest;
+const papeis = async ps => { const m = await Promise.all(ps.map(async p => (await info(p)).mode)), i = m.indexOf('host'); return [ps[i], ...ps.filter((_, k) => k !== i)]; };
+const pessoas = async (nomes, n, init = '') => { const ps = []; for (const name of nomes) ps.push(await open(br, { name, query, init: LEVE + init, site: true })); await queue(ps, n); const r = await papeis(ps); for (const p of r) await until('começar', () => started(p)); await wait(6500); return r; }; // nos primeiros 8 s o jogo dá mais tempo, porque montar o mapa demora
+const pontos = p => p.evaluate(() => localStorage.getItem('avolei.mmr') ?? '1000'), meu = p => p.inputValue('#name');
+/** fecha a página sem avisar e abre outra com os mesmos dados salvos, como quem fechou o navegador */
+const fechar = async p => { const c = p.context(), url = p.url(); await p.close(); return async () => { const q = await c.newPage(); await q.addInitScript(LEVE); q.setDefaultTimeout(20000); q.errs = []; q.on('pageerror', e => q.errs.push(e.stack.slice(0, 400))); await q.goto(url); return q; }; };
+const segurar = p => p.evaluate(() => { const g = window.__avolei.game; g.state = 'point'; g.timer = 999; g.score = [3, 2]; });
+for (const quem of ['convidado', 'anfitrião']) test(`reconexão 1v1: ${quem} fecha a página, a partida espera e ele volta com o placar`, async () => {
+  const [h, c] = await pessoas(['Ana', 'Bia'], 1), [cai, fica] = quem === 'anfitrião' ? [h, c] : [c, h];
+  await segurar(h); await until('placar chegar', async () => (await info(c)).score.join() === '3,2'); const nome = await meu(cai), abrir = await fechar(cai);
+  await until('aviso com o tempo', async () => await fica.isVisible('#queda') && (await fica.textContent('#qdtitulo')) === nome + ' caiu', 8000); assert.match(await fica.textContent('#qdtempo'), /^0:(0\d|1[0-5])$/);
+  const q = await abrir(); await until('painel', () => q.isVisible('#reconectar')); assert.match(await q.textContent('#vinfo'), /0:\d\d para voltar/); assert.ok(await q.locator('#mm1').isDisabled());
+  await q.click('#reconectar'); await until('voltar', async () => (await info(q)).mode === 'client'); await until('partida seguir', () => fica.isHidden('#queda'));
+  const [a, b] = [await info(q), await info(fica)]; assert.deepEqual(a.score, [3, 2]); assert.deepEqual(b.score, [3, 2]); assert.equal(b.mode, 'host'); assert.equal(await pontos(q), '1000');
+  await finish(fica); for (const p of [q, fica]) await until('fim', () => p.isVisible('#end')); assert.deepEqual((await Promise.all([q, fica].map(pontos))).sort(), ['1025', '980']);
+  await q.reload(); await wait(1500); assert.equal(await q.isVisible('#volta'), false, 'partida acabada não oferece volta'); return [q, fica];
+});
+test('reconexão 1v1: quem não volta em 15 segundos perde, e a opção some', async () => {
+  const [h, c] = await pessoas(['Ana', 'Bia'], 1), abrir = await fechar(c), t = Date.now();
+  await until('vitória de quem ficou', () => h.isVisible('#end'), 40000); assert.ok(Date.now() - t > 14000, 'esperou o prazo'); assert.equal(await h.textContent('#endtitle'), 'VITÓRIA!'); assert.equal(await h.textContent('#endwait'), 'Bia não voltou a tempo.'.replace('Bia', (await h.inputValue('#name')) === 'Ana' ? 'Bia' : 'Ana')); assert.equal(await pontos(h), '1025');
+  const q = await abrir(); await until('derrota', async () => await q.isVisible('#volta') && (await q.textContent('#vtitulo')) === 'Derrota'); assert.equal(await q.isVisible('#reconectar'), false); assert.equal(await pontos(q), '980');
+  await q.reload(); await wait(1500); assert.equal(await pontos(q), '980', 'a derrota conta uma vez só'); assert.equal(await q.isVisible('#volta'), false); return [h, q];
+});
+for (const quem of ['convidado', 'anfitrião']) test(`reconexão 1v1: ${quem} fica sem internet e volta sozinho`, async () => {
+  const [h, c] = await pessoas(['Ana', 'Bia'], 1, REDE), [cai, fica] = quem === 'anfitrião' ? [h, c] : [c, h]; await segurar(h);
+  await cai.evaluate(() => { window.__semRede = true; }); await until('quem caiu saber que caiu', async () => (await cai.textContent('#qdtitulo')) === 'Sua conexão caiu', 12000); await until('o outro assumir', async () => (await info(fica)).mode === 'host' && (await fica.textContent('#qdtitulo')).endsWith(' caiu'), 12000);
+  await cai.evaluate(() => { window.__semRede = false; }); for (const p of [cai, fica]) await until('voltar', () => p.isHidden('#queda'), 12000);
+  assert.deepEqual((await Promise.all([cai, fica].map(info))).map(i => i.mode).sort(), ['client', 'host']); await wait(2500); for (const p of [cai, fica]) assert.equal(await p.isVisible('#queda'), false);
+  await finish((await papeis([cai, fica]))[0]); for (const p of [cai, fica]) await until('fim', () => p.isVisible('#end')); return [cai, fica];
+});
+test('reconexão 1v1: sem internet até o fim do prazo, um ganha e o outro perde', async () => {
+  const [h, c] = await pessoas(['Ana', 'Bia'], 1, REDE); await h.evaluate(() => { window.__semRede = true; });
+  await until('vitória de quem ficou', () => c.isVisible('#end'), 30000); await until('derrota de quem caiu', () => h.isVisible('#volta'), 5000);
+  assert.equal(await pontos(c), '1025'); assert.equal(await pontos(h), '980'); return [h, c];
+});
+test('reconexão 1v1: sair pelo menu dá a vitória na hora ao outro, dos dois lados', async () => {
+  for (const k of [0, 1]) {
+    const ps = await pessoas(['Ana', 'Bia'], 1); await ps[k].evaluate(() => { document.exitPointerLock(); document.querySelector('#quit').click(); });
+    await until('vitória', () => ps[1 - k].isVisible('#end'), 6000); assert.equal(await pontos(ps[1 - k]), '1025'); assert.equal(await pontos(ps[k]), '980'); assert.equal(await ps[k].isVisible('#volta'), false);
+    for (const p of ps) { assert.deepEqual(p.errs, []); await p.context().close(); }
+  }
+});
+test('reconexão 2v2: o anfitrião cai, outro assume com um bot no lugar e ele volta', async () => {
+  const [h, a, b] = await pessoas(['Ana', 'Bia', 'Caio'], 2); await segurar(h); await until('placar chegar', async () => (await info(b)).score.join() === '3,2'); const nome = await meu(h), abrir = await fechar(h);
+  await until('um assumir e o outro seguir', async () => (await Promise.all([a, b].map(info))).map(i => i.mode).sort().join() === 'client,host' && await a.isHidden('#queda') && await b.isHidden('#queda'), 15000);
+  const [novo, outro] = await papeis([a, b]), livre = p => p.evaluate(n => window.__avolei.game.planes.find(x => x.name === n).human, nome); assert.equal(await livre(novo), null); await until('o outro saber', async () => await livre(outro) === null);
+  await novo.evaluate(() => { const g = window.__avolei.game; g.timer = 0; }); await until('jogo andar', async () => (await info(outro)).state === 'play');
+  await wait(16000); const q = await abrir(); await until('painel depois de 15 s', () => q.isVisible('#reconectar')); assert.match(await q.textContent('#vinfo'), /2:\d\d para voltar/);
+  await q.keyboard.press('ArrowDown'); assert.equal(await q.evaluate(() => document.activeElement.id), 'reconectar', 'teclado e controle começam por ele'); await q.keyboard.press('Enter'); await until('voltar', async () => (await info(q)).mode === 'client'); await until('avião de volta', async () => await livre(novo) === nome);
+  await finish(novo); for (const p of [q, novo, outro]) await until('fim', () => p.isVisible('#end')); return [q, novo, outro];
+});
+test('reconexão 2v2: se a partida acaba, a opção de voltar some', async () => {
+  const [h, c] = await pessoas(['Ana', 'Bia'], 2), abrir = await fechar(c); await until('bot no lugar', () => h.evaluate(() => window.__avolei.game.planes.filter(p => p.human).length === 1), 10000);
+  const q = await abrir(); await until('painel', () => q.isVisible('#reconectar')); await finish(h);
+  await until('sumir', async () => await q.isHidden('#reconectar') && (await q.textContent('#vinfo')).startsWith('A partida acabou'), 15000); assert.equal(await pontos(q), '980'); assert.equal(await q.locator('#mm1').isDisabled(), false); return [h, q];
+});
+test('reconexão: sala privada continua sem a opção', async () => {
+  const [a, b] = [await open(br, { name: 'Ana', query, site: true }), await open(br, { name: 'Bia', query, site: true })]; await room(a, [b]); await a.click('#start'); await until('começar', () => started(b));
+  await b.reload(); await wait(2500); assert.equal(await b.isVisible('#volta'), false); await until('bot no lugar', () => a.evaluate(() => window.__avolei.game.planes.filter(p => p.human).length === 1), 15000); return [a, b];
 });
 
 const only = process.argv[2]?.split(','); let failed = 0, ran = 0;

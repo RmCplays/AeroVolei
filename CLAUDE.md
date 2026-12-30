@@ -36,7 +36,7 @@ Site: https://rmcplays.github.io/AeroVolei/ (GitHub Pages, publica sozinho a cad
 ```
 npm install
 npm run build                 # gera index.html a partir de src/
-npm test                      # gera e roda os testes (uns 4 min)
+npm test                      # gera e roda os testes (uns 12 min)
 npm test -- fila              # só os testes com "fila" no nome
 npm run shots -- menus        # imagens em tests/out/ (menus | mapas | pinturas)
 npm run shots -- mapas floresta,neve baixo   # só esses mapas, nesse nível de vídeo
@@ -71,6 +71,10 @@ Se a sessão só puder enviar para outro branch, abrir um pull request e avisar 
 - **Online:** PeerJS, ponto a ponto. O anfitrião roda a simulação e manda o estado 30 vezes por segundo; os outros mandam comandos. `?server=host:porta` usa outro servidor PeerJS.
 - Mudou o formato das mensagens? Troque `PREFIX` em `main.js`, para versões incompatíveis não se encontrarem.
 - **Fila:** sem servidor próprio. Quem chega primeiro ocupa um endereço fixo (`fila-1`, `fila-2`, `fila-3`), abre uma sala e passa o código a quem chega. Com 2 pessoas começa; no 2v2 e 3v3 espera 15 s e completa com bots.
+- **Reconexão (só na fila, nunca na sala privada; pedido em 30/12/2026):** 15 s no 1v1, 3 min no 2v2 e 3v3. Quem não volta, ou volta depois de a partida acabar, leva derrota. No 1v1 a partida espera parada; nos outros um bot joga no lugar. Sair pelo menu não é queda: no 1v1 dá a vitória na hora ao outro.
+  - Quem só perde a internet volta sozinho; quem fecha a página volta pelo painel do menu (`#volta`, dados em `localStorage` `partida`).
+  - O anfitrião também cai: todos conhecem o endereço e o segredo da partida, e o primeiro da vez assume (`assumir`). No 2v2 e 3v3, quem passou uns 10 s sem contato nunca assume, porque a partida pode já ter acabado.
+  - Prova de internet boa é abrir um endereço novo no servidor PeerJS (`sonda`). Reabrir o antigo não serve: enquanto o servidor não percebe a queda, ele aceita mas não responde.
 - **Música:** 30 eletrônicas CC0, sem repetir até tocar todas; o navegador só deixa começar após o primeiro clique ou tecla. Só entram faixas cuja licença permita redistribuir num jogo público: muita "no copyright" do YouTube só vale para vídeos. Para somar uma: MP3 160 kbps em cerca de -13 LUFS, linha em `musicas.js` e em `CREDITOS.md`. O teste confere se lista e pasta batem.
 - **Controles:** o que o navegador já entrega no formato padrão é usado direto; o resto é traduzido pela lista aberta SDL_GameControllerDB (licença zlib, aviso mantido no arquivo), depois pelo formato mais comum da marca e, por fim, por um palpite. A configuração feita pelo jogador vale por cima de tudo. O resto do jogo só vê a ordem padrão: `p.b[0..15]` e `p.x`. Na lista, os do estilo Nintendo são guardados por posição, não por letra.
 - No Nintendo o A (direita) confirma e o B volta, como no console. Sozinho vale o último controle usado; na tela dividida, o primeiro a apertar algo é do jogador 1 (dá para inverter nas opções).
@@ -97,11 +101,11 @@ Se a sessão só puder enviar para outro branch, abrir um pull request e avisar 
 - Quem marcou o ponto é `g.ponto`, não `serveTo` (no treino e no convidado online ele não serve).
 - O servidor PeerJS só apresenta os jogadores: queda dele não pode encerrar sala nem partida.
 - Cenário repetido vai por `muitos` e peça parada por `Obra` (`cenario.js`), que juntam tudo em poucas chamadas.
-- Os testes rodam sem placa de vídeo: lentidão ali não mede o jogo, e uma página atrás de outra acumula memória. Fechar páginas e evitar mais de 3 abertas.
+- Os testes rodam sem placa de vídeo: lentidão ali não mede o jogo (dois testes ao mesmo tempo, no máximo, senão as páginas travam e parecem quedas), e uma página atrás de outra acumula memória. Fechar páginas e evitar mais de 3 abertas.
 
 ## Ainda não verificado
 
-- Online e fila só foram testados em servidor local, nunca pela internet. Em redes que bloqueiam conexão direta pode falhar (não há servidor TURN próprio).
+- Online, fila e reconexão só foram testados em servidor local, nunca pela internet; a queda de internet foi simulada na página (`REDE` em `tests/lib.mjs`). Em redes que bloqueiam conexão direta pode falhar (não há servidor TURN próprio).
 - Controles foram testados só com simulação, nunca com um aparelho de verdade: vibração, Bluetooth e modelos fora do padrão dependem do retorno do RmC. O código da sala ainda pede teclado.
 - A sensação do mouse foi testada só com movimentos simulados; depende do retorno do RmC.
 - O desempenho dos gráficos novos só foi medido sem placa de vídeo; falta retorno de um computador comum.

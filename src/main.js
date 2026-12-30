@@ -457,7 +457,7 @@ function showEnd(g) {
   }
   $('again').hidden = mode === 'client' && !g.cfg.mm;
   $('again').textContent = g.cfg.mm ? 'Procurar nova partida' : mode === 'local' ? 'Jogar de novo' : 'Revanche';
-  $('endwait').textContent = mode === 'client' && !g.cfg.mm ? 'O anfitrião pode pedir revanche.' : '';
+  $('endwait').textContent = mode === 'client' && !g.cfg.mm ? 'O anfitrião pode pedir revanche.' : g.wo || '';
   const confetti = $('confetti'); confetti.textContent = '';
   if (win) for (let i = 0; i < 60; i++) {
     const c = document.createElement('i');
@@ -519,7 +519,7 @@ function parseReplay(text) {
   };
 }
 function startReplay(data) {
-  if (!data?.frames.length) return;
+  if (!data?.frames.length || P?.menu) return;
   leave();
   const planes = data.players.map((p, i) => ({ id: i, team: p.team, name: p.name, skin: p.skin || undefined, st: [0, 0, 0], x: 0, y: 6, z: 0, yaw: 0, pitch: 0, roll: 0, vx: 0, vy: 0, vz: 0, boost: 0, boosting: 0 }));
   const g = { cfg: { map: data.map, size: 3, touchRule: false, target: 99 }, planes, ball: { x: 0, y: 20, z: 0, vx: 0, vy: 0, vz: 0 }, score: [0, 0], state: 'countdown', timer: 3, serveTo: 0, touches: 0, side: 0, winner: -1, events: [], msg: '' };
@@ -602,18 +602,22 @@ function peerOpts() { // ?server=host:porta permite usar um servidor PeerJS pró
   const [host, port] = s.split(':');
   return { host, port: +port, path: '/', secure: false };
 }
-const PREFIX = 'avolei-v2-'; // muda quando versões antigas não podem jogar com as novas
+const PREFIX = 'avolei-v3-'; // muda quando versões antigas não podem jogar com as novas
 function netError(text) { leave(); screen('private'); $('err').textContent = text; }
 function leave() {
   freeLock();
   // abandonar partida da fila conta como derrota
   if (game?.cfg.mm && !endShown && (mode === 'host' || mode === 'client')) record(game.state === 'over' && mine.length ? game.winner === game.planes[mine[0]].team : false);
   const q = mm; mm = null; q?.beacon?.destroy(); q?.probe?.destroy();
+  // quem sai porque quis avisa os outros: não é queda, ninguém precisa esperar a volta
+  const adeus = P && !P.fim && !P.procura && mode !== 'menu' ? [hostConn, ...conns].filter(c => c?.open) : [];
+  adeus.forEach(c => c.send({ k: 'tchau' }));
+  if (P) { P = null; store.set('partida', ''); drawQueda(); }
   document.body.classList.remove('playing'); $('end').hidden = true; $('queue').hidden = true;
   if (video) video.rec.stop();
   rp = null; $('replaybar').hidden = true;
   const p = peer; peer = null; conns = []; hostConn = null; lobby = []; netInputs = {};
-  p?.destroy();
+  if (adeus.length) setTimeout(() => p?.destroy(), 400); else p?.destroy(); // dá tempo de o aviso sair
   mode = 'menu'; show('menu'); screen('home');
   setup(makeGame({ size: 2, diff: 1, target: 99, map: pickMap('random', false) }), []);
 }
@@ -636,24 +640,34 @@ function hostRoom() {
   netName = myName(); store.set('name', netName);
   $('err').textContent = mm ? '' : 'Criando sala…';
   code = Array.from({ length: 5 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.random() * 31 | 0]).join('');
-  const me = peer = new Peer(PREFIX + code, peerOpts()); let aberta = false, quedas = 0;
+  const me = peer = atender(new Peer(PREFIX + code, peerOpts())); let aberta = false, quedas = 0;
   peer.on('open', () => { quedas = 0; if (aberta) return; aberta = true; $('err').textContent = ''; mode = 'lobby'; lobby = []; lobby.hostTeam = 0; if (!mm) show('lobby'); syncLobby(); });
   peer.on('error', e => {
     if (peer !== me || mode === 'host') return; // o servidor só apresenta os jogadores: a partida em andamento é direta e segue sem ele
     if (aberta && ++quedas < 8) { setTimeout(() => { if (peer === me && me.disconnected && !me.destroyed) me.reconnect(); }, 2000); return; } // na sala de espera, volta sozinho para o código continuar valendo
     netError('Falha de conexão (' + e.type + '). Confira a internet e tente de novo.');
   });
-  peer.on('connection', c => {
+}
+/** quem liga para este jogador: entrada na sala, comandos da partida e a volta de quem caiu */
+function atender(p, sumidos = {}) {
+  p.sumidos = sumidos; // quantas vezes o servidor disse que cada jogador não existe mais, desde a última resposta dele
+  p.on('error', e => { const id = e.type === 'peer-unavailable' && String(e.message).split(' ').pop(); if (id) p.sumidos[id] = (p.sumidos[id] || 0) + 1; });
+  p.on('connection', c => {
+    c.mudo = 0; c.ouvi = Date.now();
     c.on('data', d => {
-      c.seen = performance.now();
       if (!d || typeof d !== 'object') return;
+      c.mudo = Math.min(c.mudo, 0); c.ouvi = Date.now();
+      if (d.k === 'como' || d.k === 'volta' || d.k === 'oi') { deVolta(c, d); return; }
       if (d.k === 'hi') {
-        if (mode !== 'lobby' || conns.length >= (mm ? mm.size * 2 : 6) - 1) { c.send({ k: 'no', why: mode !== 'lobby' ? 'A partida já começou.' : 'Sala cheia.' }); return; }
+        if (hostConn || mode !== 'lobby' || conns.length >= (mm ? mm.size * 2 : 6) - 1) { c.send({ k: 'no', why: mode !== 'lobby' ? 'A partida já começou.' : 'Sala cheia.' }); return; }
         c.pname = String(d.name).slice(0, 14); c.skin = cleanSkin(d.skin);
         const n = [0, 1].map(t => roster().filter(x => x.team === t).length);
         c.team = n[1] <= n[0] ? 1 : 0;
         conns.push(c); syncLobby();
       }
+      if (!conns.includes(c)) return;
+      if (P) { P.ouvi = Date.now(); if (c.fora) { c.fora = false; voltou(c.pid); } }
+      if (d.k === 'tchau' && P) { const q = gente(c.pid); tirar(c); if (q) saiuDeVez(q, 'saiu da partida'); return; }
       if (d.k === 'team' && !mm && mode === 'lobby' && canJoin(1 - c.team)) { c.team = 1 - c.team; syncLobby(); }
       if (d.k === 'in' && c.pid !== undefined) {
         const prev = netInputs[c.pid], i = d.i || {};
@@ -662,45 +676,74 @@ function hostRoom() {
     });
     c.on('close', () => drop_(c));
   });
+  return p;
 }
+function tirar(c) { conns = conns.filter(x => x !== c); c.close(); }
 function drop_(c) {
   if (!conns.includes(c)) return;
-  conns = conns.filter(x => x !== c);
+  tirar(c);
   if (mode === 'lobby') syncLobby();
+  else if (P) perdeu(c, true);
   else if (game?.planes[c.pid]) { game.planes[c.pid].human = null; delete netInputs[c.pid]; } // vira bot
-  c.close();
 }
-let lastSnap = 0;
+let mudo = 0; // há quantos segundos o anfitrião não manda nada
 function joinRoom(room) {
   netName = myName(); store.set('name', netName);
   code = room || $('joincode').value.trim().toUpperCase();
   if (code.length !== 5) { $('err').textContent = 'Digite o código de 5 caracteres.'; return; }
   $('err').textContent = mm ? '' : 'Conectando…';
-  const me = peer = new Peer(peerOpts());
+  const me = peer = atender(new Peer(peerOpts())); let ligou = false;
   // na fila, qualquer falha só recomeça a busca
   const failed = text => { if (peer !== me) return; if (mm) retry(); else netError(text); };
   const fail = setTimeout(() => { if (peer === me && mode === 'menu') failed('Não consegui conectar. Confira o código; algumas redes bloqueiam conexão direta.'); }, 12000);
-  me.on('error', e => { if (hostConn?.open) return; // já ligado ao anfitrião: o servidor não faz mais falta
+  me.on('error', e => { if (hostConn?.open || P) return; // já ligado ao anfitrião: o servidor não faz mais falta
     failed(e.type === 'peer-unavailable' ? 'Sala não encontrada.' : 'Falha de conexão (' + e.type + ').'); });
   me.on('open', () => {
+    if (ligou) return; ligou = true;
     const c = me.connect(PREFIX + code, { serialization: 'json' });
     hostConn = c;
     c.on('open', () => c.send({ k: 'hi', name: netName, skin: mySkin(0) }));
-    c.on('close', () => {
-      if (peer !== me) return;
-      if (mode === 'client' && game.state === 'over') { $('again').hidden = !game.cfg.mm; $('endwait').textContent = 'O anfitrião saiu.'; return; }
-      failed('O anfitrião saiu da sala.');
-    });
+    ouvirAnfitriao(me, c, failed);
     c.on('data', d => {
       if (peer !== me) return;
       clearTimeout(fail);
       if (d.k === 'no') failed(d.why);
       if (d.k === 'lobby') { $('err').textContent = ''; mode = 'lobby'; if (!mm) { show('lobby'); drawLobby(d.list, code, false); } }
       if (d.k === 'mm' && mm) { mm.n = d.n; mm.left = d.left; }
-      if (d.k === 'start') { lastSnap = performance.now(); mm = null; $('queue').hidden = true; mode = 'client'; show(null); setup(d.g, [d.you]); }
-      if (d.k === 's' && mode === 'client') { lastSnap = performance.now(); applySnap(d); }
     });
   });
+}
+/** o que o anfitrião manda durante a partida; na fila a ligação pode trocar no meio, se alguém cair */
+function ouvirAnfitriao(me, c, failed) {
+  const atual = () => peer === me && hostConn === c;
+  c.on('close', () => {
+    if (!atual()) return;
+    if (mode === 'client' && game.state === 'over') { $('again').hidden = !game.cfg.mm; $('endwait').textContent = 'O anfitrião saiu.'; return; }
+    if (P) anfitriaoFechou(); else failed('O anfitrião saiu da sala.');
+  });
+  c.on('data', d => {
+    if (!atual() || !d || typeof d !== 'object') return;
+    if (d.k === 'start') entrar(c, d);
+    if (mode !== 'client') return;
+    mudo = Math.min(mudo, 0);
+    if (P) { P.ouvi = Date.now(); if (d.k !== 'tchau') P.procura = null; } // a ligação voltou sozinha
+    if (d.k === 's') applySnap(d);
+    if (d.k === 'gente' && P) { lerFicha(d.sala); if (d.aviso) aviso(String(d.aviso).slice(0, 90)); }
+    if (d.k === 'tchau' && P && game.state !== 'over') { const q = gente(P.host); if (q) q.saiu = true; procurar(); }
+  });
+}
+function entrar(c, d) {
+  const mesma = P && !P.menu && d.sala?.segredo === P.segredo; // já estava nesta partida: só acerta o que mudou
+  const velhas = conns; conns = []; velhas.forEach(x => x.close());
+  if (hostConn !== c) { const velha = hostConn; hostConn = c; velha?.close(); }
+  mudo = mesma ? -2 : MONTAR;
+  mm = null; $('queue').hidden = true; mode = 'client';
+  if (d.sala) { P = { eu: d.you }; lerFicha(d.sala, d.g); guardarPartida(); } else P = null;
+  largarPainel();
+  if (mesma) {
+    d.g.planes.forEach((p, i) => Object.assign(game.planes[i], p)); Object.assign(game.ball, d.g.ball);
+    for (const k of ['score', 'state', 'timer', 'touches', 'side', 'winner', 'msg', 'ponto']) game[k] = d.g[k];
+  } else { show(null); setup(d.g, [d.you]); }
 }
 
 /* ---------- fila de partidas ----------
@@ -708,7 +751,8 @@ function joinRoom(room) {
    e informa o código dela a quem chegar depois. Ao começar a partida o endereço é liberado. */
 let mm = null;
 function findMatch(size) {
-  if (peer || mm) return;
+  if (peer || mm || V?.s) return;
+  largarPainel();
   mm = { size, t0: performance.now(), n: 1, left: 0, at: 0 };
   screen('home'); $('queue').hidden = false; drawQueue();
   seek();
@@ -781,9 +825,13 @@ function startOnline() {
   }
   if (!bots) removeBots(g);
   humans.forEach(h => { if (h.c) h.c.pid = h.p?.id; });
+  const eu = humans[0].p.id;
+  P = q ? { segredo: Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join(''), size: q.size, eu, era: 0, vez: -1, host: eu, ouvi: Date.now(), procura: null,
+    gente: humans.map(h => ({ pid: h.p.id, id: h.c ? h.c.peer : PREFIX + code, fora: 0, saiu: false })) } : null;
   if (q) { mm = null; q.beacon?.destroy(); $('queue').hidden = true; } // libera a fila para os próximos
   netInputs = {}; outEvents = []; mode = 'host'; show(null); setup(g, [humans[0].p.id]);
-  conns.forEach(c => { c.seen = performance.now(); c.send({ k: 'start', g, you: c.pid }); });
+  conns.forEach(c => { c.mudo = MONTAR; c.send({ k: 'start', g, you: c.pid, sala: P ? ficha() : undefined }); });
+  if (P) guardarPartida();
 }
 const r2 = v => Math.round(v * 100) / 100;
 function snapshot() {
@@ -805,6 +853,251 @@ function applySnap(d) {
   (d.ev || []).forEach(fx);
 }
 
+/* ---------- reconexão nas partidas da fila ----------
+   Não há servidor guardando a partida: quem ficou nela é que guarda. Todos sabem o endereço uns dos outros e um segredo
+   da partida. Quem perde contato confere a própria internet e liga para os outros: se alguém comanda a partida, volta a ela;
+   se ninguém comanda (o anfitrião caiu), assume o primeiro da vez. Quem fechou a página volta pelo painel do menu. */
+const PRAZO = size => (size === 1 ? 15 : 180) * 1000, MUDEZ = 4, MONTAR = -8; // segundos de silêncio que valem como queda; ao entrar conta a partir de -8, porque montar o mapa pode travar um PC lento
+let P = null; // partida da fila em andamento: segredo, size, eu, host (número dos aviões), era (quantas vezes trocou de anfitrião), gente
+let V = null; // painel do menu: { s: partida que ficou para trás } ou { nota: resultado }
+const pausa_ = ms => new Promise(ok => setTimeout(ok, ms));
+const gente = pid => P.gente.find(x => x.pid === pid);
+const nome = pid => game.planes[pid]?.name || 'Jogador';
+const vez = pid => pid === P.host ? -1 : pid;
+const idade = t => t ? Math.max(0, Date.now() - t) : 0;
+/** 1v1 com alguém fora, ou eu mesmo sem contato: a partida espera */
+const esperando = () => !!P && !P.fim && (!!P.procura || (P.size === 1 && P.gente.some(x => x.fora && !x.saiu)));
+const ficha = () => ({ segredo: P.segredo, size: P.size, era: P.era, vez: P.vez, host: P.host, gente: P.gente.map(({ pid, id, fora, saiu }) => ({ pid, id, ha: idade(fora), fora: !!fora, saiu })) }); // os relógios dos PCs diferem: vai o tempo passado
+function lerFicha(s, g = game) {
+  const { segredo, size, era, vez, host } = s;
+  P = { procura: null, ouvi: Date.now(), ...P, segredo, size, era, vez, host, gente: s.gente.map(x => ({ pid: x.pid, id: x.id, fora: x.fora ? Date.now() - x.ha : 0, saiu: !!x.saiu })) };
+  if (g) pilotos(g);
+}
+/** quem está fora vira bot até voltar; no 1v1 a partida só espera */
+function pilotos(g = game) { for (const x of P.gente) { const p = g.planes[x.pid]; if (p) p.human = x.saiu || (x.fora && P.size > 1) ? null : p.name || 'Piloto'; } }
+const recado = k => ({ k, segredo: P.segredo, pid: P.eu, era: P.era, vez: P.vez, menu: !!P.menu });
+function espalhar(texto) {
+  pilotos();
+  if (texto) aviso(texto);
+  if (mode === 'host') conns.forEach(c => { if (c.open && c.pid !== undefined) c.send({ k: 'gente', sala: ficha(), aviso: texto }); });
+}
+function guardarPartida(fora = false) { if (P && !P.fim && !P.menu) store.set('partida', JSON.stringify({ ...ficha(), eu: P.eu, visto: P.procura ? P.procura.desde : Date.now(), fora })); }
+// ao fechar ou recarregar a página, desliga na hora: os outros ficam sabendo sem esperar o silêncio
+addEventListener('pagehide', () => { guardarPartida(true); const p = peer; P = null; peer = hostConn = null; conns = []; p?.destroy(); });
+addEventListener('pageshow', e => { if (e.persisted) location.reload(); }); // página guardada pelo navegador volta sem ligação nenhuma
+
+/* -- do lado de quem comanda a partida -- */
+function perdeu(c, fechou) {
+  const q = P.gente.find(x => x.pid === c.pid);
+  if (!q || q.saiu || P.fim) return;
+  if (!q.fora) {
+    q.fora = c.ouvi; delete netInputs[q.pid];
+    espalhar(P.size > 1 ? `${nome(q.pid)} caiu. Um bot joga no lugar até a volta` : '');
+  }
+  // sem mais ninguém na linha, pode ser a minha internet; se o outro lado fechou na hora, a minha está boa
+  if (!conns.some(x => x.pid !== undefined && !x.fora) && !(fechou && idade(P.ouvi) < 1500)) procurar();
+}
+function voltou(pid, preparo = 3) {
+  const q = gente(pid); if (!q) return;
+  if (mode === 'host') P.procura = null;
+  const caiu = q.fora; q.fora = 0;
+  if (P.size === 1 && (game.state === 'play' || game.state === 'countdown')) { game.state = 'countdown'; game.timer = preparo; } // segue do mesmo lance, com tempo para se preparar
+  espalhar(caiu ? `${nome(pid)} voltou` : '');
+}
+function saiuDeVez(q, como) {
+  q.saiu = true; q.fora = 0; delete netInputs[q.pid];
+  conns.filter(c => c.pid === q.pid).forEach(tirar);
+  if (P.size === 1) { game.state = 'over'; game.winner = game.planes[P.eu].team; game.wo = `${nome(q.pid)} ${como}.`; pilotos(); }
+  else espalhar(`${nome(q.pid)} ${como}`);
+}
+/** resposta a quem liga: 'como' só pergunta se a partida existe, 'volta' pede o lugar, 'oi' é de outro que também acha que comanda */
+function deVolta(c, d) {
+  const q = P && d.segredo === P.segredo && P.gente.find(x => x.pid === d.pid);
+  const comando = mode === 'host' && !P?.procura;
+  if (!q || P.menu || P.fim || game.state === 'over' || q.saiu || (comando && q.fora && idade(q.fora) > PRAZO(P.size) + 2000)) { c.send({ k: 'fim' }); return; }
+  if (d.k === 'oi') {
+    if (!comando) return;
+    if (d.era > P.era || (d.era === P.era && d.vez < P.vez)) procurar(Date.now()); else c.send({ k: 'host', id: gente(P.eu).id });
+  } else if (comando) {
+    if (d.k === 'como') { c.send({ k: 'vai', sc: game.score }); return; }
+    conns.filter(x => x.pid === d.pid).forEach(tirar);
+    c.pid = d.pid; c.mudo = d.menu ? MONTAR : -2; c.fora = false; q.id = c.peer; P.ouvi = Date.now();
+    voltou(d.pid, 5); conns.push(c); // entra na lista só depois do aviso geral: a primeira coisa que ele recebe é a partida
+    c.send({ k: 'start', g: game, you: d.pid, sala: ficha() });
+  } else if (mode === 'client' && !P.procura && mudo < 1.5) c.send(d.k === 'como' ? { k: 'vai', sc: game.score } : { k: 'host', id: gente(P.host)?.id });
+  else c.send({ k: 'tambem', pid: P.eu });
+}
+
+/* -- do lado de quem perdeu contato -- */
+/** liga para vários de uma vez e devolve o que cada um respondeu; quem aceita a volta já põe o jogador na partida */
+function chamar(p, ids, msg, ms = 3000) {
+  return new Promise(ok => {
+    const r = {}, abertas = []; let feito = false;
+    const fim = ficou => { if (feito) return; feito = true; clearTimeout(t); abertas.forEach(c => { if (c !== ficou) c.close(); }); ok(r); };
+    const t = setTimeout(fim, ms);
+    for (const id of new Set(ids)) {
+      let c; try { c = p.connect(id, { serialization: 'json' }); } catch { }
+      if (!c) continue;
+      abertas.push(c);
+      c.on('open', () => c.send(msg));
+      c.on('data', d => {
+        if (feito || !d || typeof d !== 'object') return;
+        if (!['start', 'host', 'tambem', 'vai', 'fim'].includes(d.k)) return;
+        r[id] = d; p.sumidos[id] = 0;
+        if (d.k === 'start') { if (P && d.sala?.segredo === P.segredo) { const velho = peer; peer = p; ouvirAnfitriao(p, c); entrar(c, d); if (velho !== p) velho?.destroy(); fim(c); } }
+        else if (abertas.length === Object.keys(r).length) fim();
+      });
+    }
+    if (!abertas.length) fim();
+  });
+}
+/** pega um endereço novo no servidor de apresentação: se abrir, a internet deste jogador está boa. Não serve reabrir o antigo: enquanto o servidor não percebe a queda, ele não responde */
+function sonda(sumidos) {
+  return new Promise(ok => {
+    const p = atender(new Peer(peerOpts()), sumidos), fim = v => { clearTimeout(t); if (!v && !p.open) p.destroy(); ok(v); }, t = setTimeout(() => fim(null), 4000);
+    p.on('open', () => fim(p)); p.on('error', () => { if (!p.open) fim(null); });
+  });
+}
+/** a sonda de uma busca, trocada a cada 8 s para a prova não ficar velha */
+async function fresca(q) {
+  const v = q.sonda;
+  if (v?.open && performance.now() - q.feita < 8000) return v;
+  q.sonda = await sonda(q.sumidos ??= {}); q.feita = performance.now();
+  if (v) setTimeout(() => soltar(v), 7000); // o servidor leva uns 5 s para dizer que alguém sumiu
+  return q.sonda;
+}
+const soltar = p => { if (p && p !== peer) p.destroy(); };
+/** volta a atender no endereço que os outros conhecem */
+function renovar(p) { try { if (!p.disconnected) p.disconnect(); p.reconnect(); } catch { } }
+const sumiram = (q, ids) => ids.length > 0 && ids.every(id => q.sumidos[id] >= 2);
+function anfitriaoFechou() {
+  const outros = P.gente.some(x => x.pid !== P.eu && x.pid !== P.host && !x.saiu), agora = idade(P.ouvi) < 1500; // fechou na hora: foi ele, a minha internet está boa
+  if (!outros && agora && !P.procura) assumir(); else procurar(P.ouvi, agora ? P.host : undefined);
+}
+async function procurar(desde = P?.ouvi, pula) {
+  if (!P || P.fim || P.procura) return;
+  const q = P.procura = { desde, caiu: false, caiuJa: false, inicio: performance.now(), dormiu: idade(desde) > 15000 }, vivo = () => P?.procura === q;
+  try { while (vivo()) {
+    if (idade(q.desde) > PRAZO(P.size) + (q.caiuJa || P.menu || q.dormiu ? 0 : 5000)) { ficouDeFora('Acabou o tempo para reconectar'); return; }
+    const antes = q.sonda, p = await fresca(q);
+    if (!vivo()) return;
+    q.caiu = !p; q.caiuJa ||= !p;
+    if (!p) { await pausa_(700); continue; }
+    if (p !== antes && !P.menu) renovar(peer);
+    const ids = P.gente.filter(x => x.pid !== P.eu && !x.saiu && x.pid !== pula).map(x => x.id);
+    let r = Object.values(await chamar(p, ids, recado('volta')));
+    if (!vivo()) return;
+    const outro = r.find(d => d.k === 'host' && typeof d.id === 'string' && d.id !== gente(pula)?.id);
+    if (outro) { r = r.concat(Object.values(await chamar(p, [outro.id], recado('volta')))); if (!vivo()) return; }
+    if (r.some(d => d.k === 'fim')) { ficouDeFora('A partida acabou sem você'); return; }
+    // ninguém comanda: assume o primeiro da vez. Quem demorou nunca assume (ficou sem internet, ou o PC dormiu), porque a partida pode já ter acabado
+    const tambem = r.filter(d => d.k === 'tambem');
+    if (!P.menu && !outro && (tambem.length || (!q.dormiu && (P.size === 1 || performance.now() - q.inicio < 9000)) /* no 1v1 o prazo todo é curto: ninguém ganhou ainda */) && tambem.every(d => vez(d.pid) > vez(P.eu))) { assumir(); return; }
+    if (!r.length && sumiram(q, ids)) { ficouDeFora('A partida acabou sem você'); return; }
+    await pausa_(700);
+  } } finally { soltar(q.sonda); }
+}
+/** passa a comandar a partida (ou segue comandando, se já era o anfitrião e só os outros caíram) */
+function assumir() {
+  P.procura = null;
+  if (mode === 'client') {
+    P.era++; P.vez = vez(P.eu);
+    const velha = hostConn; hostConn = null; velha?.close();
+    conns = []; netInputs = {}; outEvents = []; mode = 'host';
+    game.events = []; game.last = -1; game.planes.forEach(p => { p.speed = Math.hypot(p.vx, p.vy, p.vz); });
+  }
+  P.host = P.eu;
+  for (const x of P.gente) if (x.pid !== P.eu && !x.saiu && !conns.some(c => c.pid === x.pid && !c.fora)) { if (!x.fora && P.size > 1) aviso(`${nome(x.pid)} caiu. Um bot joga no lugar até a volta`); x.fora ||= P.ouvi; }
+  const foi = P.size === 1 && P.gente.find(x => x.pid !== P.eu && x.saiu);
+  if (foi) saiuDeVez(foi, 'saiu da partida'); else espalhar();
+}
+/** não voltou: conta derrota e diz o motivo no menu */
+function ficouDeFora(motivo) {
+  const antes = rank.mmr; V = null;
+  if (mode === 'menu' || !P) { store.set('partida', ''); record(false); }
+  if (P) leave();
+  V = { nota: `${motivo} · ${rank.mmr - antes} pts`, ate: Date.now() + 15000 }; drawVolta();
+}
+
+/* -- painel do menu, para quem fechou ou recarregou a página -- */
+function largarPainel() { V = null; drawVolta(); }
+function lerPartida() {
+  try {
+    const s = JSON.parse(store.get('partida', '')), n = Number.isFinite;
+    if (typeof s.segredo === 'string' && [1, 2, 3].includes(s.size) && n(s.eu) && n(s.visto) && Array.isArray(s.gente) && s.gente.every(x => n(x.pid) && typeof x.id === 'string')) return s;
+  } catch { }
+  return null;
+}
+function olharPartida() {
+  const s = lerPartida(), viva = s && !s.fora && idade(s.visto) < 5000; // viva: está aberta em outra aba
+  if (V?.s && (!s || viva || s.segredo !== V.s.segredo)) { largarPainel(); return; }
+  if (!V?.s && s && !viva && mode === 'menu' && !mm && !peer) { largarPainel(); V = { s }; sondar(V); if (byKeys) focusFirst(); }
+  if (V?.s && idade(V.s.visto) > PRAZO(V.s.size)) ficouDeFora('Acabou o tempo para reconectar');
+  if (V?.nota && (Date.now() > V.ate || mm)) largarPainel();
+}
+/** enquanto o painel está aberto, confere se a partida ainda existe */
+async function sondar(v) {
+  const ids = v.s.gente.filter(x => x.pid !== v.s.eu && !x.saiu).map(x => x.id), vivo = () => V === v && !P;
+  try { while (vivo()) {
+    const p = await fresca(v);
+    if (p && vivo()) {
+      const r = Object.values(await chamar(p, ids, { k: 'como', segredo: v.s.segredo, pid: v.s.eu }));
+      if (!vivo()) return;
+      const vai = r.find(d => d.k === 'vai'); if (Array.isArray(vai?.sc)) v.placar = vai.sc.map(Number);
+      if (r.some(d => d.k === 'fim') || (!r.length && sumiram(v, ids))) { ficouDeFora('A partida acabou sem você'); return; }
+    }
+    await pausa_(1500);
+  } } finally { soltar(v.sonda); }
+}
+function reconectar() {
+  if (!V?.s || P || mode !== 'menu') return;
+  const { s } = V;
+  hostConn = null; conns = [];
+  P = { eu: s.eu, menu: true }; lerFicha(s, null); procurar(s.visto); drawVolta();
+}
+const relogio = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+const TRAVA = ['mm1', 'mm2', 'mm3', 'solo', 'duo', 'host', 'join'];
+function drawVolta() {
+  const s = V?.s, el = $('volta'); if (el.hidden !== !V) el.hidden = !V;
+  for (const id of TRAVA) if ($(id).disabled !== !!s) $(id).disabled = !!s;
+  if (!V) return;
+  // tentando voltar, o botão só apaga: se sumisse, o Desistir viria parar embaixo do mouse
+  if ($('reconectar').hidden !== !s) $('reconectar').hidden = !s;
+  if ($('reconectar').disabled !== !!P) $('reconectar').disabled = !!P;
+  txt($('reconectar'), P ? 'Reconectando…' : 'Reconectar');
+  el.classList.toggle('derrota', !s);
+  txt($('vtitulo'), s ? `Partida ${s.size}v${s.size} em andamento` : 'Derrota');
+  txt($('vinfo'), s ? `${V.placar ? `Azul ${V.placar[0]} x ${V.placar[1]} Laranja · ` : ''}${relogio(s.visto + PRAZO(s.size) - Date.now())} para voltar` : V.nota);
+  txt($('desistir'), s ? 'Desistir' : 'Fechar');
+}
+/** aviso no meio da partida, com o tempo que falta */
+function drawQueda() {
+  let t = '', info = '', desde = 0;
+  if (P && !P.fim && !P.menu) {
+    const fora = P.size === 1 && P.gente.find(x => x.fora && !x.saiu);
+    if (P.procura) { desde = P.procura.desde; t = P.procura.caiu ? 'Sua conexão caiu' : 'Conexão perdida'; info = P.procura.caiu ? 'Você volta sozinho assim que a internet voltar' : 'Procurando os outros jogadores…'; }
+    else if (fora) { desde = fora.fora; t = `${nome(fora.pid)} caiu`; info = 'A vitória é sua se não voltar a tempo'; }
+  }
+  if ($('queda').hidden !== !t) { $('queda').hidden = !t; $('hud').classList.toggle('caiu', !!t); }
+  if (t) { txt($('qdtitulo'), t); txt($('qdinfo'), info); txt($('qdtempo'), relogio(desde + PRAZO(P.size) - Date.now())); }
+}
+let vigiaN = 0;
+setInterval(() => {
+  vigiaN++;
+  if (P && !P.menu && !P.fim && game.state === 'over') { P.fim = true; P.procura = null; store.set('partida', ''); }
+  if (P && !P.menu && !P.fim) {
+    if (vigiaN % 4 === 0) guardarPartida();
+    // sem o servidor de apresentação quem caiu não me acha
+    if (!P.procura && peer?.disconnected && !peer.destroyed && vigiaN % 12 === 0) try { peer.reconnect(); } catch { }
+    if (mode === 'host' && !P.procura) {
+      for (const x of P.gente) if (x.fora && !x.saiu && idade(x.fora) > PRAZO(P.size) + 2000) saiuDeVez(x, 'não voltou a tempo'); // 2 s de folga: o relógio de quem caiu acaba antes
+      const fora = P.gente.filter(x => x.fora && !x.saiu).map(x => x.id);
+      if (fora.length && vigiaN % 12 === 6 && peer && !peer.disconnected) chamar(peer, fora, recado('oi'), 2500).then(r => { if (P && Object.values(r).some(d => d.k === 'host')) procurar(Date.now()); });
+    }
+  } else if (!P && vigiaN % 2 === 0) olharPartida();
+  drawQueda(); if (V) drawVolta();
+}, 250);
+
 /* ---------- laço da simulação ----------
    É chamado a cada quadro desenhado. O worker e o timer são reservas para a aba em segundo plano:
    alguns navegadores e visualizadores bloqueiam o worker sem avisar. */
@@ -815,9 +1108,9 @@ function tick() {
   acc += elapsed; last = now;
   if (mode === 'replay') { acc = 0; return; }
   recTick(elapsed);
-  // queda sem aviso: quem ficar mudo sai da partida
-  if (mode === 'host') conns.forEach(c => { if (c.pid !== undefined && now - (c.seen || 0) > 8000) drop_(c); });
-  if (mode === 'client' && game.state !== 'over' && now - lastSnap > 6000) { netError('Perdi a conexão com o anfitrião.'); return; }
+  // queda sem aviso: quem ficar mudo sai da partida. Conta o tempo do jogo, não o do relógio: um engasgo deste PC não é queda dos outros
+  if (mode === 'host' && !P?.fim) conns.forEach(c => { c.mudo += elapsed; if (c.pid === undefined) return; if (!P) { if (c.mudo > 8) drop_(c); } else if (c.mudo > MUDEZ && !c.fora) { c.fora = true; perdeu(c); } });
+  if (mode === 'client' && game.state !== 'over') { mudo += elapsed; if (P) { if (mudo > MUDEZ) procurar(); } else if (mudo > 6) { netError('Perdi a conexão com o anfitrião.'); return; } }
   const paused = parada();
   while (acc >= 1 / 60) {
     acc -= 1 / 60; sendAcc += 1 / 60;
@@ -832,7 +1125,7 @@ function tick() {
     if (paused || !game) continue;
     const inputs = { ...netInputs };
     mine.forEach((id, i) => inputs[id] = mineIn[i]);
-    step(game, 1 / 60, inputs);
+    if (!esperando()) step(game, 1 / 60, inputs);
     for (const k in netInputs) netInputs[k].dash = false;
     if (mode === 'menu' && game.state === 'over') setup(makeGame({ size: 2, diff: 1, target: 99, map: pickMap('random', false) }), []);
     for (const e of game.events) { if (mode !== 'menu') fx(e); outEvents.push(e); }
@@ -1226,6 +1519,8 @@ addEventListener('pointerover', e => { const b = e.target.closest?.('button,.opt
 for (const id of ['replays', 'play', 'private', 'bot', 'online', 'custom', 'tutorial', 'options']) click('go-' + id, () => screen(id));
 for (const n of [1, 2, 3]) click('mm' + n, () => findMatch(n));
 click('qcancel', leave);
+click('reconectar', reconectar);
+click('desistir', () => { if (V?.s) ficouDeFora('Você desistiu da partida'); else largarPainel(); });
 click('again', again);
 click('endsave', () => saveReplay());
 click('endwatch', () => startReplay(rec));
@@ -1249,10 +1544,10 @@ $('rview').onchange = () => { if (rp) { rp.view = +$('rview').value; cams[0].use
 click('endmenu', leave);
 $('name').value = store.get('name', ''); $('name').onchange = () => store.set('name', $('name').value.trim());
 document.querySelectorAll('.back').forEach(b => b.onclick = back);
-click('solo', () => { if (mm) leave(); startLocal(false); });
-click('duo', () => { if (mm) leave(); startLocal(true); });
-click('host', () => { if (!peer && !mm) hostRoom(); });
-click('join', () => { if (!peer && !mm) joinRoom(); });
+click('solo', () => { if (V?.s) return; if (mm) leave(); startLocal(false); });
+click('duo', () => { if (V?.s) return; if (mm) leave(); startLocal(true); });
+click('host', () => { if (!peer && !mm && !V?.s) hostRoom(); });
+click('join', () => { if (!peer && !mm && !V?.s) joinRoom(); });
 click('start', startOnline);
 click('swap', () => { if (hostConn) hostConn.send({ k: 'team' }); else if (canJoin(1 - lobby.hostTeam)) { lobby.hostTeam = 1 - lobby.hostTeam; syncLobby(); } });
 click('quit', leave);
@@ -1385,7 +1680,7 @@ const options_ = root => [...root.querySelectorAll('button,select,input,#replayb
 function focusFirst() {
   if (!byKeys) return;
   const root = topScreen(); if (!root || playing()) return;
-  const all = options_(root); (all.find(e => e.matches('.abas .main')) || all.find(e => !e.closest('.head') && !e.closest('#tocando') && !e.closest('#queue')) || all[0])?.focus();
+  const all = options_(root); (all.find(e => e.id === 'reconectar') || all.find(e => e.matches('.abas .main')) || all.find(e => !e.closest('.head') && !e.closest('#tocando') && !e.closest('#queue') && !e.closest('#volta')) || all[0])?.focus();
 }
 /** vai para o item mais próximo naquela direção */
 function moveFocus(dx, dy) {
@@ -1475,7 +1770,7 @@ if (window.claude) { $('netbox').hidden = true; $('noonline').hidden = false; $(
 drawProfile();
 aplicarVideo(cfgVideo.atual);
 leave();
-window.__avolei = { get game() { return game; }, get mode() { return mode; }, music, pads, video: cfgVideo, info: renderer.info, scene, gfx, set foto(f) { foto = f; } };
+window.__avolei = { get game() { return game; }, get mode() { return mode; }, get rede() { return { P, V, mudo, peer, conns }; }, music, pads, video: cfgVideo, info: renderer.info, scene, gfx, set foto(f) { foto = f; } };
 requestAnimationFrame(frame);
 // a abertura sai quando as letras e o primeiro quadro estão prontos
 Promise.race([Promise.all(['italic 800', '600'].map(f => document.fonts.load(f + ' 20px "Barlow Condensed"'))), new Promise(r => setTimeout(r, 1500))]).catch(() => { }).then(() => requestAnimationFrame(() => requestAnimationFrame(() => {
