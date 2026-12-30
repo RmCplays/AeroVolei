@@ -64,7 +64,7 @@ function paredes() {
     vertexShader: 'varying vec3 vW, vN; void main() { vW = position; vN = abs(normal); gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
     fragmentShader: /* glsl */`
       uniform vec3 bola, av[6]; uniform vec4 toque; uniform float tempo; varying vec3 vW, vN;
-      float linha(float v, float larg) { float w = fwidth(v); return smoothstep(larg + w, larg, abs(v)) * min(1.0, larg * 2.2 / w + 0.25); }
+      float linha(float v, float larg) { float w = clamp(fwidth(v), 1e-4, 9.0); return smoothstep(larg + w, larg, abs(v)) * min(1.0, larg * 2.2 / w + 0.25); }
       float hex(vec2 p) { p *= 0.72; vec2 r = vec2(1.0, 1.732), h = r * 0.5, a = mod(p, r) - h, b = mod(p - h, r) - h, g = dot(a, a) < dot(b, b) ? a : b; g = abs(g); return 0.5 - max(dot(g, normalize(r)), g.x); }
       void main() {
         vec3 passo = vec3(6.5, 8.0, 9.0), q = vW + vec3(${HW}.0, 0.0, 0.0), d = abs(q - passo * floor(q / passo + 0.5)); float g = 0.0;
@@ -75,9 +75,9 @@ function paredes() {
         if (a < 0.01) discard; gl_FragColor = vec4(c, a);
         #else
         float perto = exp(-pow(distance(vW, bola) / 7.0, 2.0)) * 1.1; for (int i = 0; i < 6; i++) perto += exp(-pow(distance(vW, av[i]) / 4.5, 2.0)) * 0.7;
-        float raio = toque.w * 26.0, onda = exp(-pow((distance(vW, toque.xyz) - raio) / 1.6, 2.0)) * max(0.0, 1.0 - toque.w * 1.4);
-        vec2 h = vN.x > 0.5 ? vW.zy : vN.y > 0.5 ? vW.xz : vW.xy; float e = hex(h), w = fwidth(e), rede = smoothstep(0.05 + w, 0.05, e) * smoothstep(0.35, 0.1, w);
-        float brilho = clamp(perto, 0.0, 1.4) + onda, base = exp(-vW.y * 0.55) * 0.16 * step(vN.y, 0.5);
+        float raio = toque.w * 26.0, longe = (distance(vW, toque.xyz) - raio) / 1.6, onda = exp(-longe * longe) * max(0.0, 1.0 - toque.w * 1.4);
+        vec2 h = vN.x > 0.5 ? vW.zy : vN.y > 0.5 ? vW.xz : vW.xy; float e = hex(h), w = clamp(fwidth(e), 1e-4, 9.0), rede = smoothstep(0.05 + w, 0.05, e) * smoothstep(0.35, 0.1, w);
+        float brilho = clamp(perto, 0.0, 1.4) + onda, base = exp(-max(vW.y, 0.0) * 0.55) * 0.16 * step(vN.y, 0.5);
         float a = g * (0.26 + brilho * 0.5) + rede * brilho * 0.55 + brilho * 0.07 + base;
         gl_FragColor = vec4(c * (1.0 + brilho * 1.3), min(a, 0.95) * some);
         #endif

@@ -114,6 +114,8 @@ const NAMES = { Space: 'Espaço', ShiftLeft: 'Shift esq.', ShiftRight: 'Shift di
 const keyName = c => NAMES[c] || c.replace(/^Key|^Digit/, '').replace('Numpad', 'Num ');
 const keys = new Set(), pressed = new Set(), camOn = [store.get('cam', '1') === '1', true];
 let invert = store.get('inv', '0') === '1';
+/** partida local parada: na pausa e nas opções abertas por ela */
+const parada = () => mode === 'local' && (!$('pause').hidden || optionsFromPause);
 const playing = () => (mode === 'local' || mode === 'host' || mode === 'client') && $('pause').hidden && $('menu').hidden && $('end').hidden;
 function setBind(code) {
   const [p, a] = capture; capture = null;
@@ -330,6 +332,9 @@ function mySkin(i) {
   return skins[i];
 }
 function resize() {
+  if (!innerWidth || !innerHeight) return; // janela minimizada
+  const nitidez = Math.min(devicePixelRatio, 2) * cfgVideo.atual.resolucao; // muda com o zoom do navegador ou ao trocar de monitor
+  if (renderer.getPixelRatio() !== nitidez) renderer.setPixelRatio(nitidez);
   renderer.setSize(innerWidth, innerHeight);
   cams.forEach(c => { c.aspect = innerWidth / innerHeight / cams.length; c.updateProjectionMatrix(); });
 }
@@ -350,7 +355,7 @@ function setup(g, myIds) {
   $('end').hidden = true; endShown = false; overAt = 0;
   if (myIds.length) { resetAim(); lockMouse(); startRec(g); }
 }
-function show(id) { for (const s of ['menu', 'lobby']) $(s).hidden = s !== id; $('pause').hidden = true; $('hud').hidden = id !== null; capture = null; }
+function show(id) { optionsFromPause = false; for (const s of ['menu', 'lobby']) $(s).hidden = s !== id; $('pause').hidden = true; $('hud').hidden = id !== null; capture = null; }
 /** cortina que abre ao entrar na partida; esconde a montagem do mapa */
 function wipe() { const c = $('cortina'); c.classList.remove('vai'); c.getBoundingClientRect(); c.classList.add('vai'); }
 let lastTwo = false;
@@ -429,6 +434,8 @@ function placar(g) {
 function showEnd(g) {
   soltarPad = true; padEspera = performance.now() + 700; // quem ainda segura o turbo não escolhe nada sem querer
   endShown = true;
+  if (optionsFromPause) { optionsFromPause = false; capture = padCap = configura = null; $('menu').hidden = true; } // online a partida acaba mesmo com a pausa aberta
+  $('pause').hidden = true;
   const two = mine.length > 1, myTeam = g.planes[mine[0]].team, win = two ? true : g.winner === myTeam;
   const el = $('end'); el.hidden = false;
   el.className = 'screen ' + (two ? 'win' : win ? 'win' : 'loss');
@@ -477,7 +484,7 @@ function startRec(g) {
     players: g.planes.map(p => ({ name: p.name || '', team: p.team, skin: p.skin || null })) };
 }
 function recTick(dt) {
-  if (!rec || !(mode === 'local' || mode === 'host' || mode === 'client') || (mode === 'local' && !$('pause').hidden)) return;
+  if (!rec || !(mode === 'local' || mode === 'host' || mode === 'client') || parada()) return;
   rec.acc += dt;
   while (rec.acc >= 1 / RATE) {
     rec.acc -= 1 / RATE;
@@ -538,6 +545,7 @@ function applyReplay(dt) {
   g.ball.vx = jump ? 0 : (b[0] - a[0]) * RATE; g.ball.vy = jump ? 0 : (b[1] - a[1]) * RATE; g.ball.vz = jump ? 0 : (b[2] - a[2]) * RATE;
   g.score = [a[3], a[4]]; g.state = STATES[a[5]] || 'play'; g.timer = a[6]; g.serveTo = a[7];
   g.winner = a[3] > a[4] ? 0 : 1;
+  if (g.state === 'point') { let j = i; while (j > 0 && fr[j][3] === a[3] && fr[j][4] === a[4]) j--; g.ponto = a[4] > fr[j][4] ? 1 : 0; } // quem marcou: compara com o placar de antes
   g.planes.forEach((p, n) => {
     const o = HEAD + n * 7, far = Math.hypot(b[o] - a[o], b[o + 2] - a[o + 2]) > 6;
     p.x = far ? a[o] : lerp(o); p.y = far ? a[o + 1] : lerp(o + 1); p.z = far ? a[o + 2] : lerp(o + 2);
@@ -628,9 +636,13 @@ function hostRoom() {
   netName = myName(); store.set('name', netName);
   $('err').textContent = mm ? '' : 'Criando sala…';
   code = Array.from({ length: 5 }, () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.random() * 31 | 0]).join('');
-  peer = new Peer(PREFIX + code, peerOpts());
-  peer.on('open', () => { $('err').textContent = ''; mode = 'lobby'; lobby = []; lobby.hostTeam = 0; if (!mm) show('lobby'); syncLobby(); });
-  peer.on('error', e => netError('Falha de conexão (' + e.type + '). Confira a internet e tente de novo.'));
+  const me = peer = new Peer(PREFIX + code, peerOpts()); let aberta = false, quedas = 0;
+  peer.on('open', () => { quedas = 0; if (aberta) return; aberta = true; $('err').textContent = ''; mode = 'lobby'; lobby = []; lobby.hostTeam = 0; if (!mm) show('lobby'); syncLobby(); });
+  peer.on('error', e => {
+    if (peer !== me || mode === 'host') return; // o servidor só apresenta os jogadores: a partida em andamento é direta e segue sem ele
+    if (aberta && ++quedas < 8) { setTimeout(() => { if (peer === me && me.disconnected && !me.destroyed) me.reconnect(); }, 2000); return; } // na sala de espera, volta sozinho para o código continuar valendo
+    netError('Falha de conexão (' + e.type + '). Confira a internet e tente de novo.');
+  });
   peer.on('connection', c => {
     c.on('data', d => {
       c.seen = performance.now();
@@ -668,7 +680,8 @@ function joinRoom(room) {
   // na fila, qualquer falha só recomeça a busca
   const failed = text => { if (peer !== me) return; if (mm) retry(); else netError(text); };
   const fail = setTimeout(() => { if (peer === me && mode === 'menu') failed('Não consegui conectar. Confira o código; algumas redes bloqueiam conexão direta.'); }, 12000);
-  me.on('error', e => failed(e.type === 'peer-unavailable' ? 'Sala não encontrada.' : 'Falha de conexão (' + e.type + ').'));
+  me.on('error', e => { if (hostConn?.open) return; // já ligado ao anfitrião: o servidor não faz mais falta
+    failed(e.type === 'peer-unavailable' ? 'Sala não encontrada.' : 'Falha de conexão (' + e.type + ').'); });
   me.on('open', () => {
     const c = me.connect(PREFIX + code, { serialization: 'json' });
     hostConn = c;
@@ -728,7 +741,8 @@ function openBeacon() {
     const send = () => { if (mm !== q || !c.open) return; if (mode === 'lobby') c.send({ k: 'room', code }); else setTimeout(send, 300); };
     send();
   }));
-  b.on('error', e => { if (mm === q && q.beacon === b && e.type === 'unavailable-id') retry(); });
+  // endereço já ocupado, ou servidor caiu antes de chegar alguém: procura de novo
+  b.on('error', e => { if (mm === q && q.beacon === b && (e.type === 'unavailable-id' || (!conns.length && /^(network|disconnected|server-error|socket)/.test(e.type)))) retry(); });
 }
 function drawQueue() {
   const sec = Math.floor((performance.now() - mm.t0) / 1000), full = mm.size * 2;
@@ -786,6 +800,7 @@ function applySnap(d) {
   [g.ball.x, g.ball.y, g.ball.z, g.ball.vx, g.ball.vy, g.ball.vz] = d.b;
   d.p.forEach((a, i) => { const p = g.planes[i];[p.x, p.y, p.z, p.yaw, p.pitch, p.roll, p.vx, p.vy, p.vz, p.boost, p.boosting] = a; });
   d.ps?.forEach((a, i) => g.planes[i].st = a);
+  if (d.sc[0] !== g.score[0] || d.sc[1] !== g.score[1]) g.ponto = d.sc[1] > g.score[1] ? 1 : 0;
   g.score = d.sc; g.state = d.st; g.timer = d.tm; g.touches = d.tc; g.side = d.sd; g.winner = d.w; g.msg = d.m;
   (d.ev || []).forEach(fx);
 }
@@ -803,7 +818,7 @@ function tick() {
   // queda sem aviso: quem ficar mudo sai da partida
   if (mode === 'host') conns.forEach(c => { if (c.pid !== undefined && now - (c.seen || 0) > 8000) drop_(c); });
   if (mode === 'client' && game.state !== 'over' && now - lastSnap > 6000) { netError('Perdi a conexão com o anfitrião.'); return; }
-  const paused = mode === 'local' && !$('pause').hidden;
+  const paused = parada();
   while (acc >= 1 / 60) {
     acc -= 1 / 60; sendAcc += 1 / 60;
     const solo = mine.length === 1;
@@ -885,7 +900,7 @@ function frame(now) {
   if (mode === 'replay') applyReplay(Math.min(0.25, (now - prevT) / 1000));
   prevT = now;
   const g = game;
-  if (!g) return;
+  if (!g || !innerWidth || !innerHeight) return;
   tempo.value += dt; updateMap(dt, now);
   const b = g.ball, k = mode === 'client' ? Math.min(1, dt * 18) : 1;
   ballMesh.position.lerp(tmp.set(b.x, b.y, b.z), k);
@@ -1016,7 +1031,7 @@ function hud(g) {
   }
   lastState = g.state;
   if (engine) {
-    const p = mode !== 'menu' && mode !== 'lobby' && g.state !== 'over' && $('pause').hidden && g.planes[mine[0]];
+    const p = mode !== 'menu' && mode !== 'lobby' && g.state !== 'over' && $('pause').hidden && !optionsFromPause && g.planes[mine[0]];
     gains.engine.gain.value = p ? audio.engine / 1500 : 0;
     if (p) engine.frequency.value = 45 + Math.hypot(p.vx, p.vy, p.vz) * 3;
   }
@@ -1029,7 +1044,7 @@ function hud(g) {
   if ($('meta').hidden !== (g.cfg.target > 50)) $('meta').hidden = g.cfg.target > 50; txt($('mnum'), g.cfg.target);
   let big = '', small = '', cls = '';
   if (g.state === 'countdown') { big = String(Math.ceil(g.timer)); small = `${MAPS[g.cfg.map]?.name ?? ''} · Não deixe a bola cair no seu lado`; }
-  if (g.state === 'point') { big = 'Ponto ' + (g.serveTo ? 'azul' : 'laranja'); small = g.msg; cls = 'faixa t' + (g.serveTo ? 0 : 1); }
+  if (g.state === 'point') { big = 'Ponto ' + (g.ponto ? 'laranja' : 'azul'); small = g.msg; cls = 'faixa t' + (g.ponto ? 1 : 0); }
   if (mode === 'replay') { small = ''; if (g.state === 'over') { big = (g.winner ? 'Laranja' : 'Azul') + ' venceu!'; cls = 'faixa t' + (g.winner ? 1 : 0); } }
   if ($('boost1').hidden !== (mode === 'replay')) $('boost1').hidden = mode === 'replay';
   if (txt($('big'), big) && big) { $('big').className = cls; pop($('big'), cls ? [{ opacity: 0, transform: 'translateX(-14%)' }, { opacity: 1, transform: 'none' }] : [{ opacity: 0, transform: 'scale(1.6)' }, { opacity: 1, transform: 'none' }], 260); }
@@ -1460,7 +1475,7 @@ if (window.claude) { $('netbox').hidden = true; $('noonline').hidden = false; $(
 drawProfile();
 aplicarVideo(cfgVideo.atual);
 leave();
-window.__avolei = { get game() { return game; }, get mode() { return mode; }, music, pads, video: cfgVideo, info: renderer.info, scene, set foto(f) { foto = f; } };
+window.__avolei = { get game() { return game; }, get mode() { return mode; }, music, pads, video: cfgVideo, info: renderer.info, scene, gfx, set foto(f) { foto = f; } };
 requestAnimationFrame(frame);
 // a abertura sai quando as letras e o primeiro quadro estão prontos
 Promise.race([Promise.all(['italic 800', '600'].map(f => document.fonts.load(f + ' 20px "Barlow Condensed"'))), new Promise(r => setTimeout(r, 1500))]).catch(() => { }).then(() => requestAnimationFrame(() => requestAnimationFrame(() => {

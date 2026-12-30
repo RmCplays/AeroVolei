@@ -229,14 +229,15 @@ export const MAPS = {
       sh.vertexShader = 'varying vec3 vB, vBn; varying vec3 vS;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvec3 es = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz)); vB = position * es + vec3(0.0, es.y * 0.5, 0.0); vBn = normal; vS = vec3(instanceMatrix[3].xz, es.y);');
       sh.fragmentShader = 'varying vec3 vB, vBn, vS; float hs(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         if (abs(vBn.y) < 0.5) {
-          vec2 q = vec2(abs(vBn.x) > 0.5 ? vB.z : vB.x, vB.y), cel = vec2(1.55, 2.3), id = floor(q / cel), f = abs(fract(q / cel) - 0.5), w = fwidth(q / cel);
+          vec3 b = clamp(vB, vec3(-200.0), vec3(200.0)); // na borda do prédio a placa pode entregar uma posição absurda
+          vec2 q = vec2(abs(vBn.x) > 0.5 ? b.z : b.x, b.y), cel = vec2(1.55, 2.3), id = floor(q / cel), f = abs(fract(q / cel) - 0.5), w = clamp(fwidth(q / cel), 1e-4, 4.0);
           vec2 vS2 = floor(vS.xy * 4.0 + 0.5); float tipo = hs(vec3(vS2, 1.0)); vec2 lim = tipo > 0.6 ? vec2(0.46, 0.30) : tipo > 0.3 ? vec2(0.32, 0.34) : vec2(0.26, 0.42);
           float jan = (1.0 - smoothstep(lim.x - w.x, lim.x + w.x, f.x)) * (1.0 - smoothstep(lim.y - w.y, lim.y + w.y, f.y)), longe = smoothstep(0.35, 1.0, max(w.x, w.y));
           float r = hs(vec3(id + vS2 * 3.1, abs(vBn.x) * 7.0 + 2.0)), aceso = step(0.68, r + hs(vec3(id.y, vS2)) * 0.12);
           vec3 cl = mix(vec3(1.0, 0.70, 0.36), vec3(0.62, 0.82, 1.0), step(0.82, fract(r * 57.0))) * (0.55 + 0.75 * fract(r * 91.0));
-          jan = mix(jan, lim.x * lim.y * 4.0, longe) * smoothstep(0.5, 0.7, vS.z - vB.y); aceso = mix(aceso, 0.36, longe);
+          jan = mix(jan, lim.x * lim.y * 4.0, longe) * smoothstep(0.5, 0.7, vS.z - b.y); aceso = mix(aceso, 0.36, longe);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.07, 0.12), jan); totalEmissiveRadiance += cl * jan * aceso * 0.95;
-          diffuseColor.rgb *= 0.55 + 0.45 * smoothstep(0.0, 9.0, vB.y); totalEmissiveRadiance += vec3(0.9, 0.5, 0.25) * exp(-vB.y * 0.35) * 0.10;
+          diffuseColor.rgb *= 0.55 + 0.45 * smoothstep(0.0, 9.0, b.y); totalEmissiveRadiance += vec3(0.9, 0.5, 0.25) * exp(-max(b.y, 0.0) * 0.35) * 0.10;
         }`);
     };
     muitos(g, new THREE.BoxGeometry(1, 1, 1), m, list, { sombra: false, setores: 8 });
@@ -317,7 +318,7 @@ export const MAPS = {
       }
       const map = new THREE.DataTexture(px, W, H); map.wrapS = THREE.RepeatWrapping; map.magFilter = THREE.LinearFilter; map.minFilter = THREE.LinearMipmapLinearFilter; map.generateMipmaps = true; map.needsUpdate = true;
       const geo = new THREE.SphereGeometry(r, 56, 36);
-      const m = new THREE.ShaderMaterial({ fog: false, uniforms: { sun: { value: sun }, atm: { value: new THREE.Color(atm) }, map: { value: map } }, vertexShader: 'varying vec3 vN, vV; varying vec2 vU; void main() { vU = uv; vec4 w = modelMatrix * vec4(position, 1.0); vN = normalize(mat3(modelMatrix) * normal); vV = normalize(cameraPosition - w.xyz); gl_Position = projectionMatrix * viewMatrix * w; }', fragmentShader: `uniform vec3 sun, atm; uniform sampler2D map; varying vec3 vN, vV; varying vec2 vU; void main() { vec3 vC = texture2D(map, vU).rgb, n = normalize(vN); float d = dot(n, sun), k = smoothstep(-0.12, 0.55, d), f = pow(1.0 - max(dot(n, vV), 0.0), 2.6); gl_FragColor = vec4(vC * (k * 1.25 + 0.012) + atm * f * smoothstep(-0.35, 0.5, d) * 1.5, 1.0);
+      const m = new THREE.ShaderMaterial({ fog: false, uniforms: { sun: { value: sun }, atm: { value: new THREE.Color(atm) }, map: { value: map } }, vertexShader: 'varying vec3 vN, vV; varying vec2 vU; void main() { vU = uv; vec4 w = modelMatrix * vec4(position, 1.0); vN = normalize(mat3(modelMatrix) * normal); vV = normalize(cameraPosition - w.xyz); gl_Position = projectionMatrix * viewMatrix * w; }', fragmentShader: `uniform vec3 sun, atm; uniform sampler2D map; varying vec3 vN, vV; varying vec2 vU; void main() { vec3 vC = texture2D(map, vU).rgb, n = normalize(vN); float d = dot(n, sun), k = smoothstep(-0.12, 0.55, d), f = pow(1.0 - clamp(dot(n, vV), 0.0, 1.0), 2.6); gl_FragColor = vec4(vC * (k * 1.25 + 0.012) + atm * f * smoothstep(-0.35, 0.5, d) * 1.5, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }` });

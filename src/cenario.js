@@ -257,9 +257,9 @@ export function agua(g, l, { y = -1.2, raso, fundo: deep, prof = () => 9, espuma
         vec2 p = vW.xz; float e = 0.45, h = H(p), hx = H(p + vec2(e, 0.0)), hz = H(p + vec2(0.0, e));
         vec3 V = normalize(cameraPosition - vW); float dist = length(cameraPosition - vW), calm = 1.0 / (1.0 + dist * 0.009);
         vec3 n = normalize(vec3((h - hx) * 2.3 * calm, 1.0, (h - hz) * 2.3 * calm)), r = reflect(-V, n); r.y = abs(r.y);
-        float f = 0.03 + 0.72 * pow(1.0 - max(dot(n, V), 0.0), 4.0);
+        float f = 0.03 + 0.72 * pow(1.0 - clamp(dot(n, V), 0.0, 1.0), 4.0);
         vec3 water = mix(raso, deep, smoothstep(0.0, 7.0, vP)); water *= luz * (0.72 + 0.4 * smoothstep(0.7, 1.35, h));
-        vec3 c = mix(water, mix(hor, top, 1.0 - pow(1.0 - r.y, 2.6)), f);
+        vec3 c = mix(water, mix(hor, top, 1.0 - pow(max(1.0 - r.y, 0.0), 2.6)), f);
         c += sunC * luz * (pow(max(dot(r, sun), 0.0), 260.0) * 5.0 + pow(max(dot(r, sun), 0.0), 24.0) * 0.12);
         float crest = smoothstep(1.40, 1.58, h + texture2D(gr, p * 0.09).g * 0.3) * 0.3, shore = smoothstep(1.5 + 0.8 * sin(tempo * 0.8 + h * 5.0), 0.0, vP) * smoothstep(0.75, 1.1, h + 0.25);
         c = mix(c, vec3(0.95) * luz, clamp(crest + shore, 0.0, 1.0) * esp);
@@ -278,7 +278,7 @@ export function nuvens(g, l, { n = 20, luz = 0xffffff, sombra, alto = [48, 105],
     uniforms: { a: { value: C(luz) }, b: { value: C(sombra ?? l.top).lerp(C(luz), 0.62) }, hor: { value: C(l.horizon) }, sun: { value: sun }, sc: { value: C(l.sol) } },
     vertexShader: `varying vec3 vN, vV; varying float vY; void main() { vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0); vN = normalize(mat3(instanceMatrix) * normal); vV = normalize(cameraPosition - w.xyz); vY = w.y; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: `uniform vec3 a, b, hor, sun, sc; varying vec3 vN, vV; varying float vY; void main() {
-      vec3 n = normalize(vN); float d = dot(n, sun) * 0.5 + 0.5, k = smoothstep(0.12, 0.85, d * 0.6 + (n.y * 0.5 + 0.5) * 0.4), rim = pow(1.0 - abs(dot(n, vV)), 2.5);
+      vec3 n = normalize(vN); float d = dot(n, sun) * 0.5 + 0.5, k = smoothstep(0.12, 0.85, d * 0.6 + (n.y * 0.5 + 0.5) * 0.4), rim = pow(1.0 - min(abs(dot(n, vV)), 1.0), 2.5);
       vec3 c = mix(b, a * 1.12, k) + sc * rim * d * 0.18; c = mix(hor, c, smoothstep(0.0, 70.0, vY) * 0.75 + 0.1);
       gl_FragColor = vec4(mix(c, hor, rim * 0.25), 1.0);
       #include <tonemapping_fragment>

@@ -19,7 +19,10 @@ export async function launch() {
   };
   for (let i = 0; ; i++) try { return await start(); } catch (e) { if (i > 2) throw e; } // às vezes o Chromium cai ao abrir
 }
-export function peerServer(port) { PeerServer({ port, path: '/', host: '127.0.0.1' }); return '?server=127.0.0.1:' + port; }
+const ligados = new Set();
+/** derruba a ligação de todo mundo com o servidor, como uma queda de internet curta */
+export const derrubar = () => { for (const c of ligados) c.getSocket()?.terminate(); ligados.clear(); };
+export function peerServer(port) { PeerServer({ port, path: '/', host: '127.0.0.1' }).on('connection', c => ligados.add(c)); return '?server=127.0.0.1:' + port; }
 
 /** abre uma "pessoa": contexto próprio, com dados salvos separados */
 export async function open(br, { name, query = '', w = 640, h = 360, init, file = PAGE } = {}) {

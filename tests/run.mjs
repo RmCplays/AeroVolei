@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { launch, peerServer, open, info, until, finish, solo, room, wait, OUT, PAGE } from './lib.mjs';
+import { launch, peerServer, derrubar, open, info, until, finish, solo, room, wait, OUT, PAGE } from './lib.mjs';
 import { makeGame, step } from '../src/sim.js';
 import { MUSICAS } from '../src/musicas.js';
 import { criarControles, criarConfiguracao, escolherMapa, identificar, PASSOS } from '../src/controles.js';
@@ -269,6 +269,54 @@ test('gráficos: todos os mapas abrem no baixo e no alto, sem erro, sem acumular
     }
     assert.deepEqual([...bad, ...p.errs], []); await p.context().close();
   }
+});
+test('gráficos: um ponto de cor inválida não vira quadrado preto', async () => {
+  // o defeito só aparece em placa de vídeo de verdade; aqui um ponto inválido é posto de propósito na frente da câmera
+  const p = await open(br, { init: `try { localStorage.setItem('avolei.video', '{"modo":"alto"}'); localStorage.setItem('avolei.map', 'floresta') } catch {}` }); await solo(p, '-1'); await wait(1500);
+  await p.evaluate(() => {
+    const { scene } = window.__avolei; let ceu; scene.traverse(o => { if (!ceu && o.material?.isShaderMaterial && o.material.uniforms.nebula) ceu = o; });
+    const m = new ceu.constructor(ceu.geometry, new ceu.material.constructor({ vertexShader: 'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'void main() { gl_FragColor = vec4(vec3(uintBitsToFloat(0x7fc00000u)), 1.0); }' }));
+    m.scale.setScalar(0.12); m.position.set(0, 40, 0); m.frustumCulled = false; scene.add(m); window.__avolei.foto = [[0, 40, -30], [0, 40, 0]];
+  });
+  await wait(1500); assert.ok((await p.evaluate(() => window.__avolei.gfx.invalidos().length)) > 0, 'o ponto inválido chegou à imagem');
+  const cor = await p.evaluate(async src => { const i = new Image(); i.src = src; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d'); x.drawImage(i, 0, 0); return [[-14, 0], [14, 0], [0, 14], [-9, 9]].map(([a, b]) => Math.max(...x.getImageData(i.width / 2 + a, i.height / 2 + b, 1, 1).data.slice(0, 3))); }, 'data:image/png;base64,' + (await p.screenshot()).toString('base64'));
+  assert.ok(cor.every(v => v > 60), 'em volta do ponto a imagem continua normal: ' + cor); return [p];
+});
+test('gráficos: contas que geram cor inválida em placa de vídeo não voltam ao código', async () => {
+  for (const f of ['maps', 'cenario', 'court', 'grafica', 'skins']) {
+    const s = fs.readFileSync(path.join(path.dirname(PAGE), 'src', f + '.js'), 'utf8');
+    assert.doesNotMatch(s, /(?<!Math\.)pow\(1\.0 - (?!clamp|min|h\b)/, f + ': 1.0 - x pode ficar negativo; limitar x a 1');
+    assert.doesNotMatch(s, /exp\(-v[A-Z]\w*\./, f + ': posição na borda da peça pode vir absurda; limitar antes do exp');
+  }
+});
+test('gráficos: reflexos voltam se a placa de vídeo reiniciar', async () => {
+  const p = await open(br, { init: `try { localStorage.setItem('avolei.video', '{"modo":"alto"}') } catch {}` }), luz = () => p.evaluate(() => window.__avolei.scene.environment.uuid), antes = await luz();
+  await p.evaluate(() => { const e = document.querySelector('#c').getContext('webgl2').getExtension('WEBGL_lose_context'); e.loseContext(); setTimeout(() => e.restoreContext(), 300); });
+  await until('refazer os reflexos', async () => await luz() !== antes); return [p];
+});
+test('opções abertas pela pausa: a partida para, e sair dela não deixa a tela presa', async () => {
+  const p = await open(br, { w: 1280, h: 720 }); await solo(p); await until('partida começar', () => started(p));
+  await p.evaluate(() => document.exitPointerLock()); await until('pausa', () => p.isVisible('#pause')); await p.click('#popt');
+  const bola = () => p.evaluate(() => { const g = window.__avolei.game; return JSON.stringify([g.ball, g.timer, g.planes[0].x]); }), a = await bola(); await wait(900); assert.equal(await bola(), a, 'parada nas opções');
+  await p.evaluate(() => document.querySelector('#quit').click()); await p.click('#go-options'); await p.click('#options .back');
+  assert.ok(await p.isVisible('#home')); assert.equal(await p.isVisible('#pause'), false); return [p];
+});
+test('faixa de ponto: mostra o time que marcou no treino sem adversário e no convidado online', async () => {
+  const cai = (p, z) => p.evaluate(z => { const g = window.__avolei.game; g.state = 'play'; Object.assign(g.ball, { x: 20, z, y: 2.4, vx: 0, vy: -5, vz: 0 }); }, z);
+  const t = await open(br); await solo(t, '-1'); await until('partida começar', () => started(t));
+  await cai(t, 30); await until('ponto azul', async () => (await t.textContent('#big')) === 'Ponto azul'); await t.context().close();
+  const [a, b] = [await open(br, { name: 'Ana', query }), await open(br, { name: 'Bia', query })]; await room(a, [b]); await a.click('#start'); await until('começar', () => started(a));
+  for (const [z, texto] of [[30, 'Ponto azul'], [-30, 'Ponto laranja']]) {
+    await cai(a, z); for (const p of [a, b]) await until(texto, async () => (await p.textContent('#big')) === texto, 6000);
+  }
+  return [a, b];
+});
+test('online: queda curta do servidor não derruba a sala nem a partida', async () => {
+  const [a, b, c] = [await open(br, { name: 'Ana', query }), await open(br, { name: 'Bia', query }), await open(br, { name: 'Caio', query })]; await room(a, [b]);
+  derrubar(); await wait(4500); assert.ok(await a.isVisible('#lobby') && await b.isVisible('#lobby'), 'sala continua');
+  const code = await a.textContent('#code'); await c.click('#go-private'); await c.click('#go-online'); await c.fill('#joincode', code); await c.click('#join'); await c.waitForSelector('#lobby:not([hidden])'); // o código voltou a valer
+  await a.click('#start'); await until('começar', () => started(b)); derrubar(); await wait(3000);
+  assert.deepEqual((await Promise.all([a, b, c].map(info))).map(i => i.mode), ['host', 'client', 'client']); return [a, b, c];
 });
 const queue = async (ps, n) => { for (const p of ps) { await p.click('#go-play'); await p.click('#mm' + n); await wait(1500); } await until('fila formar partida', async () => { for (const p of ps) if (!['host', 'client'].includes((await info(p)).mode)) return false; return true; }, 70000); };
 test('fila 1v1: acha partida e atualiza os pontos', async () => {

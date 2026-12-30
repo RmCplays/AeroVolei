@@ -63,7 +63,7 @@ Se a sessão só puder enviar para outro branch, abrir um pull request e avisar 
 - `docs/imagens/`: imagens do jogo guardadas a pedido do RmC, não apagar. O `README.md` de lá separa o visual atual do histórico recusado.
 - `tests/`: `lib.mjs` (apoio), `run.mjs` (testes), `shots.mjs` (imagens).
 
-`window.__avolei` expõe para os testes `game`, `mode`, `video`, `info` (triângulos e chamadas) e `foto` (câmera parada: `[posição, alvo]`).
+`window.__avolei` expõe para os testes `game`, `mode`, `video`, `info` (triângulos e chamadas) e `foto` (câmera parada: `[posição, alvo]`). `gfx.invalidos()` lista os pontos de cor inválida da última imagem (só com brilho ou acabamento ligado).
 
 ## Como funciona
 
@@ -91,6 +91,10 @@ Se a sessão só puder enviar para outro branch, abrir um pull request e avisar 
 - Faces da fuselagem viradas do avesso deixam o avião "transparente" no meio.
 - Nível Baixo (`ajuste.leve`): formas mais simples, sem sombra nem brilho, custo igual ao do jogo antigo. O teste "gráficos" limita triângulos e chamadas por mapa: não subir o limite para caber algo novo.
 - O marcador de time precisa ser o último filho do avião. Nomes ficam na camada 1, desenhados por cima da imagem final.
+- **Quadrado preto piscando** = um ponto NaN ou infinito que o brilho espalha. Só aparece em placa de vídeo de verdade, nunca nos testes. Nos shaders: limitar antes de `pow` (`1.0 - dot` passa um tiquinho de 0) e de `exp` (na borda da peça a posição vem absurda), e quadrado se faz com `x * x`, não `pow(x, 2.0)`. O brilho e a imagem final ignoram pontos inválidos (`ruim` em `grafica.js`), como segunda barreira.
+- "Partida parada" é `parada()`: pausa ou opções abertas pela pausa. Não olhar só o `#pause`.
+- Quem marcou o ponto é `g.ponto`, não `serveTo` (no treino e no convidado online ele não serve).
+- O servidor PeerJS só apresenta os jogadores: queda dele não pode encerrar sala nem partida.
 - Cenário repetido vai por `muitos` e peça parada por `Obra` (`cenario.js`), que juntam tudo em poucas chamadas.
 - Os testes rodam sem placa de vídeo: lentidão ali não mede o jogo, e uma página atrás de outra acumula memória. Fechar páginas e evitar mais de 3 abertas.
 

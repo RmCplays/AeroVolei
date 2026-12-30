@@ -136,7 +136,7 @@ function hit(g, p) {
 }
 
 function point(g, team, why) {
-  g.score[team]++;
+  g.score[team]++; g.ponto = team; // ponto: quem marcou o último
   const scorer = g.planes[g.last];
   if (scorer?.team === team) scorer.st[2]++;
   g.last = -1;

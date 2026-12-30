@@ -50,12 +50,12 @@ function skyMaterial(env) {
       uniform vec3 top, horizon, ground, sunCol, sunDir; uniform float stars, nebula, wisps, below, disc, time; uniform sampler2D noise; varying vec3 vD;
       float hash(vec3 p) { p = fract(p * 0.3183 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
       void main() {
-        vec3 d = normalize(vD); float h = max(d.y, 0.0), s = max(dot(d, sunDir), 0.0);
+        vec3 d = normalize(vD); float h = clamp(d.y, 0.0, 1.0), s = max(dot(d, sunDir), 0.0);
         vec3 c = mix(horizon, top, 1.0 - pow(1.0 - h, 2.6));
         c += sunCol * (pow(s, 5.0) * 0.10 + pow(s, 40.0) * 0.22) * (1.0 - h * 0.4);
         if (nebula > 0.0) {
           vec2 q = vec2(atan(d.z, d.x) / 6.2832, d.y * 0.42);
-          float a = texture2D(noise, q * vec2(2.0, 1.0)).r, b = texture2D(noise, q * vec2(3.0, 2.0) + 0.37).g, band = exp(-pow((d.y - 0.25 + 0.3 * d.x) * 2.4, 2.0));
+          float a = texture2D(noise, q * vec2(2.0, 1.0)).r, b = texture2D(noise, q * vec2(3.0, 2.0) + 0.37).g, alt = (d.y - 0.25 + 0.3 * d.x) * 2.4, band = exp(-alt * alt);
           c += nebula * band * (vec3(0.42, 0.13, 0.55) * smoothstep(0.42, 0.85, a) + vec3(0.05, 0.28, 0.5) * smoothstep(0.42, 0.8, b));
         }
         if (stars > 0.0) {
@@ -76,6 +76,9 @@ function skyMaterial(env) {
   });
 }
 
+// Um único ponto inválido (NaN ou infinito) vira um quadrado preto depois de passar pelo brilho. Os materiais não devem criar nenhum
+// (cuidado com pow de número negativo e exp de posição na borda da peça); esta é a segunda barreira. Olha os bits porque a placa pode "otimizar" isnan().
+const RUIM = 'bool ruim(vec3 c) { return any(equal(floatBitsToUint(c) & 0x7f800000u, uvec3(0x7f800000u))); }';
 const FULL = `varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 const pass = (fragmentShader, uniforms, o = {}) => new THREE.ShaderMaterial({ vertexShader: FULL, fragmentShader: 'varying vec2 vUv;\n' + fragmentShader, uniforms, depthTest: false, depthWrite: false, toneMapped: false, ...o });
 
@@ -88,7 +91,7 @@ export function criarGrafica(renderer, scene) {
   skyUniforms.noise.value = ruido();
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), skyMaterial(false)); dome.frustumCulled = false; dome.renderOrder = 5; scene.add(dome);
   const envScene = new THREE.Scene(), envDome = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 24), skyMaterial(true)); envDome.frustumCulled = false; envScene.add(envDome);
-  const pmrem = new THREE.PMREMGenerator(renderer); let env = null;
+  let pmrem = new THREE.PMREMGenerator(renderer), env = null, luz = null;
   const dir = new THREE.Vector3(0.4, 0.8, 0.3);
 
   /* acabamento do nível alto: cena em alta faixa de luz, brilho em volta do que é muito claro, cor e vinheta */
@@ -96,14 +99,14 @@ export function criarGrafica(renderer, scene) {
   const quad = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)));
   quad.frustumCulled = false;
   const flat = new THREE.Camera(), LEVELS = 5; let main = null, mips = [], cfg = { sombras: 2, brilho: 1, bordas: 1 };
-  const down = pass(`uniform sampler2D t; uniform vec2 px; uniform float cut;
+  const down = pass(`uniform sampler2D t; uniform vec2 px; uniform float cut; ${RUIM}
     void main() {
       vec3 a = texture2D(t, vUv + px * vec2(-1.0, -1.0)).rgb, b = texture2D(t, vUv + px * vec2(1.0, -1.0)).rgb, c = texture2D(t, vUv + px * vec2(-1.0, 1.0)).rgb, d = texture2D(t, vUv + px).rgb, e = texture2D(t, vUv).rgb;
       if (cut > 0.0) { // média que ignora pontos isolados muito claros, para o brilho não cintilar
         vec3 w = vec3(0.0); float s = 0.0;
         vec3 v[5]; v[0] = a; v[1] = b; v[2] = c; v[3] = d; v[4] = e;
-        for (int i = 0; i < 5; i++) { float l = max(max(v[i].r, v[i].g), v[i].b), k = 1.0 / (1.0 + l); w += min(v[i], vec3(12.0)) * k; s += k; }
-        w /= s; float l = max(max(w.r, w.g), w.b), soft = clamp(l - cut + 0.4, 0.0, 0.8);
+        for (int i = 0; i < 5; i++) { if (ruim(v[i])) continue; float l = max(max(v[i].r, v[i].g), v[i].b), k = 1.0 / (1.0 + l); w += min(v[i], vec3(12.0)) * k; s += k; }
+        w /= max(s, 1e-4); float l = max(max(w.r, w.g), w.b), soft = clamp(l - cut + 0.4, 0.0, 0.8);
         gl_FragColor = vec4(w * max(soft * soft / 1.6, l - cut) / max(l, 1e-4), 1.0);
       } else gl_FragColor = vec4(e * 0.36 + (a + b + c + d) * 0.16, 1.0);
     }`, { t: { value: null }, px: { value: new THREE.Vector2() }, cut: { value: 0 } });
@@ -114,9 +117,15 @@ export function criarGrafica(renderer, scene) {
       s += texture2D(t, vUv + px).rgb + texture2D(t, vUv - px).rgb + texture2D(t, vUv + vec2(px.x, -px.y)).rgb + texture2D(t, vUv + vec2(-px.x, px.y)).rgb;
       gl_FragColor = vec4(s / 16.0 * k, 1.0);
     }`, { t: { value: null }, px: { value: new THREE.Vector2() }, k: { value: 0.8 } }, { blending: THREE.AdditiveBlending, transparent: true });
-  const final = pass(`uniform sampler2D t, b; uniform float exposure, bloom, views; ${GRADE}
+  const final = pass(`uniform sampler2D t, b; uniform float exposure, bloom, views; ${GRADE} ${RUIM}
     void main() {
-      vec3 c = texture2D(t, vUv).rgb + texture2D(b, vUv).rgb * bloom;
+      vec3 c = texture2D(t, vUv).rgb;
+      if (ruim(c)) { // ponto inválido: usa a média dos vizinhos bons
+        ivec2 p = ivec2(gl_FragCoord.xy), fim = textureSize(t, 0) - 1; vec3 m = vec3(0.0); float n = 0.0;
+        for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec3 v = texelFetch(t, clamp(p + ivec2(x, y), ivec2(0), fim), 0).rgb; if (!ruim(v)) { m += v; n += 1.0; } }
+        c = m / max(n, 1.0);
+      }
+      c += texture2D(b, vUv).rgb * bloom;
       vec2 q = vec2(fract(vUv.x * views), vUv.y) - 0.5; c *= 1.0 - dot(q, q) * 0.42;
       c = avGrade(c * exposure);
       c = mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
@@ -140,6 +149,14 @@ export function criarGrafica(renderer, scene) {
   let quadro = 0;
   const gfx = {
     sun,
+    /** para os testes: pontos da última imagem com valor inválido (NaN ou infinito), que o brilho espalharia em quadrados pretos */
+    invalidos() {
+      if (!main) return null;
+      const w = main.width, h = main.height, px = new Uint16Array(w * h * 4), out = [];
+      renderer.readRenderTargetPixels(main, 0, 0, w, h, px);
+      for (let i = 0; i < px.length; i++) if (i % 4 < 3 && (px[i] & 0x7c00) === 0x7c00) { out.push([(i >> 2) % w, Math.floor((i >> 2) / w), px[i]]); i |= 3; }
+      return out;
+    },
     /** aplica as configurações sem reiniciar o jogo */
     usar(c) {
       cfg = c; ajuste.leve = !c.cenario; sun.castShadow = c.sombras > 0;
@@ -150,6 +167,7 @@ export function criarGrafica(renderer, scene) {
     },
     /** luz do mapa: cores do céu, sol e reflexos nos aviões */
     ambiente(l) {
+      luz = l;
       dir.set(...l.dir).normalize();
       const u = skyUniforms;
       u.top.value.set(l.top); u.horizon.value.set(l.horizon); u.ground.value.set(l.chao); u.sunCol.value.set(l.sol).multiplyScalar(l.brilho ?? 1); u.sunDir.value.copy(dir);
@@ -197,6 +215,8 @@ export function criarGrafica(renderer, scene) {
       renderer.autoClear = true;
     }
   };
+  // a placa de vídeo pode reiniciar no meio do jogo (driver, suspensão): o three refaz quase tudo, menos os reflexos, que são gerados aqui
+  renderer.domElement.addEventListener('webglcontextrestored', () => { pmrem = new THREE.PMREMGenerator(renderer); env = null; main = null; mips = []; if (luz) gfx.ambiente(luz); });
   return gfx;
 }
 
