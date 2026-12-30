@@ -8,6 +8,7 @@ Site: https://rmcplays.github.io/AeroVolei/ (GitHub Pages, publica sozinho a cad
 - Responder em português do Brasil, direto e sem jargão. Ele joga e testa, não lê código.
 - **Versão:** aparece no canto inferior direito do menu (`#versao` em `src/page.html`). Cada publicação que muda o jogo sobe um número no fim (0.1.10 → 0.1.11), até segunda ordem. Mudança só de testes ou documentação não sobe versão.
 - **Publicar direto na `main`**, sem pedir aprovação. Quando não for para publicar, ele avisa.
+- **Sempre que acabar, mandar o link para ele testar** (pedido em 30/12/2026): https://rmcplays.github.io/AeroVolei/, só depois de confirmar que o site já mostra a versão nova.
 - Pediu imagens para aprovar quando os modelos e pinturas foram refeitos; depois liberou publicar direto. Numa reforma visual grande, vale mostrar imagens.
 - "By RmC" discreto abaixo da última opção do menu.
 - Objetivo: jogo todo funcional e competitivo.
