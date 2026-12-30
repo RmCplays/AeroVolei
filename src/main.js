@@ -95,14 +95,17 @@ function fx(e) {
 }
 
 /* ---------- controles ---------- */
-const ACTIONS = [['up', 'Subir'], ['down', 'Descer'], ['left', 'Virar à esquerda'], ['right', 'Virar à direita'], ['boost', 'Turbo'], ['brake', 'Freio'], ['dash', 'Golpe'], ['cam', 'Trocar câmera']];
+const ACTIONS = [['up', 'Subir'], ['down', 'Descer'], ['left', 'Virar à esquerda'], ['right', 'Virar à direita'], ['boost', 'Turbo'], ['brake', 'Freio'], ['dash', 'Golpe'], ['cam', 'Trocar câmera'], ['placar', 'Ver placar (segurar)']];
 const DEFAULTS = [
-  { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', boost: 'Space', brake: 'ShiftLeft', dash: 'KeyE', cam: 'KeyV' },
+  { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', boost: 'Space', brake: 'ShiftLeft', dash: 'KeyE', cam: 'KeyV', placar: 'Tab' },
   { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', boost: 'Enter', brake: 'ShiftRight', dash: 'Period', cam: 'Slash' }
 ];
 function loadBinds() {
   const b = DEFAULTS.map(d => ({ ...d }));
   try { const s = JSON.parse(store.get('binds', '')); s.forEach((o, i) => ACTIONS.forEach(([a]) => { if (typeof o?.[a] === 'string') b[i][a] = o[a]; })); } catch { }
+  // teclas salvas antes de existir o placar podem já usar o Tab
+  const usadas = b.flatMap(o => ACTIONS.filter(([a]) => a !== 'placar').map(([a]) => o[a]));
+  if (usadas.includes(b[0].placar)) b[0].placar = ['Tab', 'KeyT', 'KeyP', 'KeyO', 'KeyI', 'KeyU', 'KeyY', 'KeyR', 'KeyQ', 'KeyZ', 'KeyX', 'KeyC', 'KeyB', 'KeyN', 'KeyF', 'KeyG', 'KeyH'].find(k => !usadas.includes(k));
   return b;
 }
 let binds = loadBinds(), capture = null, bindPlayer = 0;
@@ -401,6 +404,27 @@ function emblem(level, color) {
   return `<g fill="${color}">${wings}<g transform="matrix(-1 0 0 1 100 0)">${wings}</g></g><path d="M50 14L70 24V52Q70 72 50 84Q30 72 30 52V24Z" fill="#0a0f18" stroke="${color}" stroke-width="5" stroke-linejoin="round"/><path d="M50 27L55 44H62V50L55 52V60L59 65H41L45 60V52L38 50V44H45Z" fill="${color}"/>${level > 4 ? `<path d="M50 0l3 7 7 .6-5.4 4.8 1.7 7L50 15.6l-6.300 3.800 1.700-7L40 7.600 47 7z" fill="${color}"/>` : ''}`;
 }
 
+/* ---------- placar dos jogadores: aparece enquanto o Tab (ou Select, no controle) está apertado ---------- */
+/** quanto cada um rendeu na partida: ordena o placar e escolhe o MVP */
+const valor = p => p.st[2] * 100 + p.st[1] * 30 + p.st[0] * 10;
+const padPlacar = () => !Object.values(padBinds).flat().includes(8); // se o jogador deu outro uso ao Select, vale o dele
+let placarKey = '';
+function placar(g) {
+  const on = playing() && (keys.has(binds[0].placar) || (padPlacar() && pads.lista.some(p => p.b[8])));
+  if ($('placar').hidden === on) { $('placar').hidden = !on; $('hud').classList.toggle('vendo', on); }
+  if (!on) return;
+  const key = JSON.stringify([g.cfg.map, g.cfg.target, g.score, mine, g.planes.map(p => [p.name, p.human, p.st])]);
+  if (key === placarKey) return;
+  placarKey = key;
+  const linha = (cls, ...cels) => tag('div', 'linha ' + cls, ...cels.map(c => tag('span', '', c)));
+  const alvo = g.cfg.target > 50 ? 'treino livre' : `até ${g.cfg.target} pontos`;
+  $('placar').replaceChildren(linha('titulo', `${MAPS[g.cfg.map]?.name ?? ''} · ${alvo}`, 'Pontos', 'Cortadas', 'Toques'), ...[0, 1].flatMap(t => {
+    const time = g.planes.filter(p => p.team === t).sort((a, b) => valor(b) - valor(a));
+    return time.length ? [tag('div', 'time t' + t, tag('div', 'total', tag('em', '', t ? 'Laranja' : 'Azul'), tag('b', '', String(g.score[t]))),
+      tag('div', 'pilotos', ...time.map(p => linha((mine.includes(p.id) ? 'me' : '') + (p.human ? '' : ' bot'), p.name || 'Bot', ...[2, 1, 0].map(k => String(p.st[k]))))))] : [];
+  }));
+}
+
 /* ---------- fim de partida ---------- */
 function showEnd(g) {
   soltarPad = true; padEspera = performance.now() + 700; // quem ainda segura o turbo não escolhe nada sem querer
@@ -410,13 +434,12 @@ function showEnd(g) {
   el.className = 'screen ' + (two ? 'win' : win ? 'win' : 'loss');
   $('endtitle').textContent = two ? `${g.winner ? 'LARANJA' : 'AZUL'} VENCEU!` : win ? 'VITÓRIA!' : 'DERROTA';
   [0, 1].forEach(t => { $('es' + t).textContent = g.score[t]; $('es' + t).classList.toggle('perdeu', g.winner !== t); });
-  const value = p => p.st[2] * 100 + p.st[1] * 30 + p.st[0] * 10;
-  const mvp = g.planes.reduce((a, p) => value(p) > value(a) ? p : a);
+  const mvp = g.planes.reduce((a, p) => valor(p) > valor(a) ? p : a);
   const rows = $('endrows'); rows.textContent = '';
-  for (const p of [...g.planes].sort((a, b) => (b.team === g.winner) - (a.team === g.winner) || value(b) - value(a))) {
+  for (const p of [...g.planes].sort((a, b) => (b.team === g.winner) - (a.team === g.winner) || valor(b) - valor(a))) {
     const tr = document.createElement('tr'); tr.className = 't' + p.team + (mine.includes(p.id) ? ' me' : '');
     for (const text of [p.name || 'Bot', p.st[2], p.st[1], p.st[0]]) tr.append(tag('td', '', String(text)));
-    if (p === mvp && value(p)) tr.firstChild.append(tag('span', 'mvp', 'MVP'));
+    if (p === mvp && valor(p)) tr.firstChild.append(tag('span', 'mvp', 'MVP'));
     rows.append(tr);
   }
   $('endrank').textContent = ''; $('endbar').hidden = !g.cfg.mm;
@@ -955,11 +978,11 @@ let hintKey = '', camAt = 0;
 function steerHint(g) {
   const el = $('cam'), pad = padDe(0), free = !locked() && !pad, parts = [];
   if (free) parts.push([null, 'Clique na tela para prender o mouse']);
-  else if (pad) parts.push([padBinds.cam[0], camOn[0] ? 'Câmera na bola' : 'Câmera para a frente'], [padBinds.dash[0], 'Golpe'], [padBinds.boost[0], 'Turbo'], [padBinds.brake[0], 'Freio'], [9, 'Pausa']);
+  else if (pad) parts.push([padBinds.cam[0], camOn[0] ? 'Câmera na bola' : 'Câmera para a frente'], [padBinds.dash[0], 'Golpe'], [padBinds.boost[0], 'Turbo'], [padBinds.brake[0], 'Freio'], ...(padPlacar() ? [[8, 'Placar']] : []), [9, 'Pausa']);
   else {
     parts.push([keyName(binds[0].cam), camOn[0] ? 'Câmera na bola' : 'Câmera para a frente']);
     if (mouseMode()) parts.push(['Clique esq.', 'Golpe'], ['Clique dir.', 'Turbo']); else parts.push([keyName(binds[0].dash), 'Golpe'], [keyName(binds[0].boost), 'Turbo']);
-    parts.push(['Esc', 'Pausa']);
+    parts.push([keyName(binds[0].placar), 'Placar'], ['Esc', 'Pausa']);
   }
   const key = JSON.stringify(parts) + (pad ? familia(pad) : '');
   if (key !== hintKey) { if (hintKey) camAt = performance.now(); hintKey = key; el.replaceChildren(...parts.map(([k, t]) => tag('span', '', ...(k === null ? [] : [pad ? icone(familia(pad), k) : tag('kbd', '', k)]), t))); }
@@ -1011,7 +1034,7 @@ function hud(g) {
   if ($('boost1').hidden !== (mode === 'replay')) $('boost1').hidden = mode === 'replay';
   if (txt($('big'), big) && big) { $('big').className = cls; pop($('big'), cls ? [{ opacity: 0, transform: 'translateX(-14%)' }, { opacity: 1, transform: 'none' }] : [{ opacity: 0, transform: 'scale(1.6)' }, { opacity: 1, transform: 'none' }], 260); }
   txt($('small'), small);
-  steerHint(g); feat(g);
+  steerHint(g); feat(g); placar(g);
   mine.forEach((id, i) => {
     const el = $('boost' + (i + 1)), v = Math.round(g.planes[id].boost);
     if (!txt(el.querySelector('b'), v)) return;
@@ -1086,6 +1109,7 @@ function drawCustom() {
 function drawBinds() {
   const box = $('binds'); box.textContent = '';
   for (const [a, label] of ACTIONS) {
+    if (!DEFAULTS[bindPlayer][a]) continue; // o placar é um só, com a tecla do jogador 1
     const btn = document.createElement('button'), waiting = capture && capture[1] === a;
     btn.textContent = waiting ? 'Aperte uma tecla…' : keyName(binds[bindPlayer][a]);
     btn.id = 'bind-' + a; if (waiting) btn.className = 'main';

@@ -199,6 +199,33 @@ test('aba Controle: Nintendo confirma no A, desenho acende, troca de botão fica
   await segura(p, 0, 1, true); await until('segurar o botão de voltar sai da aba', () => p.isVisible('#home')); await segura(p, 0, 1, false);
   await p.reload(); await wait(1200); await toca(p, 13); await p.click('#go-options'); await p.click('#ot-controle'); assert.match(await p.getAttribute('#pb-boost-0', 'aria-label'), /quadrado/); return [p];
 });
+const placar = p => p.evaluate(() => document.querySelector('#placar').hidden ? null : [...document.querySelectorAll('#placar .pilotos .linha')].map(l => [...l.children].map(c => c.textContent)));
+test('placar: segurar Tab mostra os jogadores e os pontos ao vivo, soltar esconde', async () => {
+  const p = await open(br, { name: 'Ana', w: 1280, h: 720 }); await solo(p); await until('partida começar', () => started(p));
+  assert.equal(await placar(p), null); await p.keyboard.down('Tab'); await until('abrir', () => placar(p));
+  assert.equal((await placar(p)).length, 4); assert.equal(await p.locator('#placar .me').count(), 1);
+  await p.evaluate(() => { const g = window.__avolei.game; g.state = 'point'; g.timer = 60; g.score = [3, 2]; g.planes[0].st = [9, 4, 2]; g.planes[1].st = [30, 5, 3]; });
+  await until('atualizar sem soltar', async () => (await placar(p))[1].join() === 'Ana,2,4,9'); assert.deepEqual((await placar(p))[0], ['Bot', '3', '5', '30'], 'quem rendeu mais vem primeiro');
+  assert.deepEqual(await p.$$eval('#placar b', e => e.map(x => x.textContent)), ['3', '2']);
+  await p.keyboard.up('Tab'); await until('esconder', async () => !await placar(p));
+  await p.keyboard.down('Tab'); await until('abrir de novo', () => placar(p)); await p.evaluate(() => document.exitPointerLock()); await until('a pausa fecha o placar', async () => await p.isVisible('#pause') && !await placar(p)); return [p];
+});
+test('placar: tecla trocável, sem tomar o Tab de quem já usava', async () => {
+  const p = await open(br, { w: 1280, h: 720, init: `localStorage.getItem('avolei.binds') || localStorage.setItem('avolei.binds', '[{"dash":"Tab"},{}]')` });
+  await p.click('#go-options'); await p.click('#ot-pilotar'); assert.equal(await p.textContent('#bind-dash'), 'Tab'); assert.equal(await p.textContent('#bind-placar'), 'T');
+  await p.click('#bind-placar'); await p.keyboard.press('KeyG'); assert.equal(await p.textContent('#bind-placar'), 'G'); await p.click('#kp1'); assert.equal(await p.locator('#bind-placar').count(), 0);
+  await p.click('#options .back'); await solo(p); await until('partida começar', () => started(p)); await p.keyboard.down('KeyG'); await until('abrir', () => placar(p)); return [p];
+});
+test('placar: botão Select do controle, na tela dividida', async () => {
+  const p = await comControles(br, [DS, SW]); await p.click('#go-private'); await p.click('#go-bot'); await p.click('#duo'); await until('partida começar', () => started(p));
+  for (const i of [0, 1]) { await segura(p, i, 8, true); await until('abrir', () => placar(p)); assert.equal(await p.locator('#placar .me').count(), 2); await segura(p, i, 8, false); await until('esconder', async () => !await placar(p)); } return [p];
+});
+test('placar online: o convidado vê os mesmos números do anfitrião', async () => {
+  const [a, b] = [await open(br, { name: 'Ana', query }), await open(br, { name: 'Bia', query })];
+  await room(a, [b]); await a.click('#start'); await until('começar', () => started(a)); await until('começar no convidado', () => started(b));
+  await a.evaluate(() => { const g = window.__avolei.game; g.state = 'point'; g.timer = 60; g.planes.forEach((p, i) => p.st = [10 + i, 5 + i, i]); });
+  await b.keyboard.down('Tab'); await until('números iguais', async () => { const l = await placar(b); return l && l.some(x => x[0] === 'Ana') && l.some(x => x[0] === 'Bia') && l.map(x => x[3]).sort().join() === '10,11,12,13'; }); return [a, b];
+});
 test('garagem: todas as opções de todas as abas funcionam', async () => {
   const p = await open(br, { w: 1280, h: 720 }); await p.click('#go-custom');
   for (const tab of ['paint', 'tips', 'ring', 'turbo', 'cockpit', 'decal']) { await p.click('#tab-' + tab); const n = await p.locator('#choices button').count(); assert.ok(n > 10); for (let i = 0; i < n; i += tab === 'decal' ? 4 : 3) await p.locator('#choices button').nth(i).click(); }
