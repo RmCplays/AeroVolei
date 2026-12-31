@@ -28,7 +28,7 @@ type Pessoa = {
 	fila: number?, indo: number?, sala: Sala?, partida: Partida.Partida?, volta: Nuvem.Volta?,
 	gasto: { [string]: { t: number, n: number } }, guardou: number,
 	naFila: number,
-	itens: Vendas.Meus?, dono: boolean, solo: boolean, -- itens comprados (nil = ainda não lidos); dono do jogo usa tudo; solo: jogando sozinho no aparelho
+	itens: Vendas.Meus?, dono: boolean, solo: boolean, -- itens comprados (nil = ainda não lidos); dono do jogo pode ligar o uso grátis; solo: jogando sozinho no aparelho
 }
 local pessoas: { [Player]: Pessoa } = {}
 local partidas: { [number]: Partida.Partida } = {}
@@ -55,7 +55,8 @@ end
 local function pintura(s: Pessoa): any
 	local p = Regras.limparPintura(if type(s.prefs) == "table" and type(s.prefs.skins) == "table" then s.prefs.skins[1] else nil)
 	-- o que a pessoa não comprou não aparece para os outros, mesmo que o aparelho dela diga que sim
-	return Itens.soMeus(p, Regras.PADRAO, function(chave) return s.dono or (s.itens ~= nil and s.itens[chave] == true) end)
+	local livre = s.dono and type(s.prefs) == "table" and s.prefs.livre == true
+	return Itens.soMeus(p, Regras.PADRAO, function(chave) return livre or (s.itens ~= nil and s.itens[chave] == true) end)
 end
 local function mandarItens(s: Pessoa, novo: string?) avisar(s, "itens", { i = s.itens, dono = s.dono, novo = novo }) end
 local function mandarPontos(s: Pessoa) if s.pontos then avisar(s, "pontos", s.pontos) end end
@@ -346,7 +347,6 @@ local pedidos: { [string]: (s: Pessoa, x: any) -> () } = {
 	solo = function(s, x) s.solo = x == true end,
 	comprar = function(s, x)
 		if type(x) ~= "string" or not pode(s, "comprar", 1) then return end
-		if s.dono then avisar(s, "aviso", "Você é o dono do jogo: já pode usar tudo."); return end
 		local e = Vendas.pedir(s.player, x, s.itens)
 		if e then avisar(s, "aviso", e) end
 	end,

@@ -71,13 +71,13 @@ if quer("partida") then
 end
 if quer("loja-") then
 	-- aviões da loja voando baixo e perto da parede
-	L.dono = true; s.map = "ilha"; s.size = 1; s.target = 7; L.v.cam = false
+	L.dono = true; L.v.livre = true; s.map = "ilha"; s.size = 1; s.target = 7; L.v.cam = false
 	for _, i in { 16, 10, 4 } do
 		L.v.skins[1] = { plane = i, cockpit = 20, decal = 50 + i, paint = 30, tips = 40, ring = 50, turbo = 45 }
 		faz(T.acoes.solo, false); E.ate(60, function() return A.achar("3") or A.achar("2") end); E.passar(3.2); A.apertar("S"); A.apertar("Space"); A.apertar("D"); E.passar(1.1); F.tirar(A, "loja-voo-" .. i); A.soltar("S"); A.soltar("Space"); A.soltar("D")
 		faz(T.acoes.sair); E.passar(1)
 	end
-	L.dono = false
+	L.dono = false; L.v.livre = false
 end
 if quer("sala") or quer("fila") then
 	local B = abrir(2, "Amigo de nome comprido")

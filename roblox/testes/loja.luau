@@ -98,7 +98,23 @@ return function(ok)
 	A.sair(); B.sair(); E.passar(1)
 	-- dono do jogo
 	S.dm.CreatorId = 9; local D = entrar(S, 9, "Dono"); E.passar(2)
-	escolher(D, "plane", 5); ok(D.L.v.skins[1].plane == 5 and D.T.prova == nil, "o dono do jogo usa tudo")
+	escolher(D, "plane", 5); ok(D.L.v.skins[1].plane == 0 and D.T.prova and D.T.prova.plane == 5, "o dono do jogo também só experimenta")
+	E.compras = {}; D.clicar("COMPRAR POR 300 ROBUX"); E.passar(1); ok(#E.compras == 1 and E.compras[1].id == num["aviao-5"], "e a compra abre para ele")
+	D.clicar("USAR TUDO GRÁTIS: NÃO"); E.passar(0.3); ok(D.L.v.livre and D.T.prova == nil, "a opção do dono liga")
+	escolher(D, "plane", 5); ok(D.L.v.skins[1].plane == 5 and D.T.prova == nil, "com ela ligada, usa tudo")
+	D.clicar("USAR TUDO GRÁTIS: SIM"); E.passar(3)
+	ok(D.L.pintura(1).plane == 0 and D.achar("COMPRAR POR 300 ROBUX") == nil, "desligada, o avião volta ao que é dele")
+	escolher(D, "plane", 5); ok(D.T.prova and D.T.prova.plane == 5 and D.achar("COMPRAR POR 300 ROBUX") ~= nil, "e o que ficou marcado sem pagar mostra a compra de novo")
+	pagar(9, "aviao-5", "r9"); E.passar(3); ok(D.L.pintura(1).plane == 5 and D.T.prova == nil, "comprando, fica com ele")
+	-- outra pessoa não consegue ligar a opção do dono
+	local G = entrar(S, 13, "Esperto"); faz(G.T.abrir, "custom"); E.passar(0.3); ok(not G.L.dono and G.achar("GARAGEM") ~= nil and G.achar("USAR TUDO GRÁTIS: NÃO") == nil, "só o dono vê a opção")
+	G.L.v.livre = true; G.L.v.skins[1].plane = 16; G.L.mudou(); faz(G.T.abrir, "custom"); E.passar(3); ok(G.L.pintura(1).plane == 0, "ligar a opção sem ser dono não libera nada")
+	table.clear(vistos); D.L.v.skins[1].plane = 5; faz(D.T.acoes.fila, 1); faz(G.T.acoes.fila, 1)
+	local Dv = D.modulo("Aviao"); local dn = Dv.novo; Dv.novo = function(c) table.insert(vistos, c); return dn(c) end
+	ok(E.ate(60, function() return D.achar("3") and G.achar("3") end), "partida do dono começa")
+	local outro; for _, c in vistos do if not c.meu and not c.vitrine then outro = c.pintura end end
+	ok(outro and outro.plane == 0, "e o servidor também não aceita")
+	faz(D.T.acoes.sair); faz(G.T.acoes.sair); E.passar(2)
 	-- controle: de novo no mesmo item abre a compra; e o menu inteiro anda por teclas
 	local F = entrar(S, 12, "Teclas"); F.T.aba = "plane"; faz(F.T.abrir, "custom"); E.passar(0.3)
 	for _, k in { "Down", "Down", "Right", "Return" } do F.tocar(k) end

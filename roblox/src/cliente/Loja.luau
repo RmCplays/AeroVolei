@@ -22,13 +22,13 @@ L.v = {
 	ctrl = "keys", cam = true, sens = 100, inv = false, vibra = true, zona = 15, paddono = 0,
 	master = 80, sfx = 80, music = 40, engine = 30, mudo = false,
 	video = { modo = "auto", auto = "alto" } :: { [string]: any },
-	verfps = false, viu = false,
+	verfps = false, viu = false, livre = false,
 	solo = { map = "random", size = 2, diff = 1, target = 7, touchRule = true, vs = "vs" },
 }
 -- itens comprados. O servidor confere tudo de novo: isto aqui só decide o que a garagem mostra
 L.itens = {} :: { [string]: boolean }
-L.dono = false -- o dono do jogo pode usar tudo
-local function possui(chave: string): boolean return L.dono or L.itens[chave] == true end
+L.dono = false -- o dono do jogo vê a loja como todos; só usa tudo de graça se ligar a opção `livre` na garagem
+local function possui(chave: string): boolean return (L.dono and L.v.livre) or L.itens[chave] == true end
 function L.tem(k: string, v: number): boolean return Itens.preco(k, v) == nil or possui(Itens.chave(k, v)) end
 -- a pintura do jogador sem nada que ele não tenha
 function L.pintura(i: number): Regras.Pintura return Itens.soMeus(L.v.skins[i], Regras.PADRAO, possui) end

@@ -399,6 +399,12 @@ function telas.custom(c, pai)
 		local b = U.botao(c, pai, 0.3 + (i - 1) * 8, y + 3.6, 7.6, 2.2, "Jogador " .. i, "aba", function() T.editando = i; T.prova = nil; faz("vitrine"); T.abrir("custom") end)
 		b.marcar(T.editando == i)
 	end
+	if Loja.dono then
+		local b = U.botao(c, pai, 17, y + 3.6, w - 17.3, 2.2, "Usar tudo grátis: " .. (if Loja.v.livre then "sim" else "não"), "aba", function()
+			Loja.v.livre = not Loja.v.livre; T.prova = nil; Loja.mudou(); faz("vitrine"); T.abrir("custom")
+		end, { t = 1 })
+		b.marcar(Loja.v.livre)
+	end
 	local x: number = 0.3
 	for _, a in ABAS do
 		local lw = a[3] :: number
@@ -411,7 +417,7 @@ function telas.custom(c, pai)
 		for i, a in ABAS do if a[1] == aba then n = i end end
 		T.aba = ABAS[(n - 1 + d) % #ABAS + 1][1] :: string; U.som("clique"); T.abrir("custom")
 	end
-	local function posto(): number return ((T.prova or s) :: any)[aba] end -- o que está no avião agora
+	local function posto(): number return ((T.prova or Loja.pintura(T.editando)) :: any)[aba] end -- o que está no avião agora
 	local nome = U.texto(pai, 0.3, y + 9, w - 10, 2, "", { t = 1.6, c = true, p = 900, i = true, corta = true })
 	local preco = U.texto(pai, w - 10, y + 9, 9.7, 2, "", { t = 1.3, c = true, p = 800, a = "d", cor = U.SOL })
 	local info = U.texto(pai, 0.3, y + 10.9, w - 0.6, 1.3, "", { t = 0.9, cor = U.CINZA, corta = true })
@@ -419,6 +425,7 @@ function telas.custom(c, pai)
 	local by = y + 13 + alturaLista + 0.8
 	local fs, fc = U.quadro(pai, 0, by, w, 2.9), U.quadro(pai, 0, by, w, 2.9)
 	local comprar: U.Botao
+	local nota = U.nota(pai, 0.3, by + 3.4, w, 2.6, "")
 	local function dizer()
 		local v = posto()
 		local it = Itens.de(aba, v)
@@ -427,6 +434,9 @@ function telas.custom(c, pai)
 		preco.Text = if not it.p then "Grátis" elseif Loja.itens[Itens.chave(aba, v)] then "Seu" else `{ROBUX} {it.p}`
 		info.Text = if it.d then it.d elseif not it.p then "" elseif aba == "paint" or aba == "tips" or aba == "ring" then "Uma compra só vale para pintura, pontas e anel." elseif aba == "decal" and it.opaca then "Pintura completa, com cores próprias." else "Serve em todos os aviões."
 		U.ver(fs, tem); U.ver(fc, not tem)
+		nota.Text = if not tem then "Você está só experimentando: o item vai para a partida depois da compra. É só visual, ninguém joga melhor por comprar."
+			elseif Loja.dono then "Só você, dono do jogo, vê o botão \"Usar tudo grátis\". Desligado, a loja funciona como para qualquer jogador."
+			else "Arraste o avião para girar. Tudo serve em todos os aviões e é só visual: ninguém joga melhor por comprar."
 		if not tem then comprar.texto.Text = U.maiusculas(`Comprar por {it.p} Robux`) end
 	end
 	-- embaixo da lista: comprar o que está experimentando, ou os atalhos
@@ -482,7 +492,7 @@ function telas.custom(c, pai)
 			local tem = Loja.tem(aba, v)
 			-- no controle e no teclado, escolher de novo o que já está no avião abre a compra
 			if velho == v and not tem then if U.porTeclas then faz("comprar", Itens.chave(aba, v)) end; return end
-			if tem then s[aba] = v; Loja.mudou() elseif not T.prova then T.prova = table.clone(s) end
+			if tem then s[aba] = v; Loja.mudou() elseif not T.prova then T.prova = table.clone(Loja.pintura(T.editando)) end
 			local pr: any = T.prova
 			if pr then
 				pr[aba] = v
@@ -497,7 +507,6 @@ function telas.custom(c, pai)
 		end)
 		if posto() == v then it.prioridade = 1 end
 	end
-	U.nota(pai, 0.3, by + 3.4, w, 2.6, "Arraste o avião para girar. Tudo serve em todos os aviões e é só visual: ninguém joga melhor por comprar.")
 end
 -- comprou: o que estava sendo experimentado passa a ser do avião e fica guardado
 function T.comprou(chave: string)
