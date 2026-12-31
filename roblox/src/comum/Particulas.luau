@@ -1,4 +1,25 @@
 --!strict
 -- Imagens das partículas do turbo. Gerado por ferramentas/loja.mjs, não editar à mão.
 return {
+	bolha = 135233941249699,
+	caveira = 106311193621094,
+	confete = 111604779017957,
+	coracao = 117634084073963,
+	diamante = 127796938041323,
+	estrela = 125105312433961,
+	faisca = 99014693017815,
+	floco = 118251880630536,
+	folha = 134793402548405,
+	fumaca = 73826824066811,
+	galaxia = 125669882895249,
+	gota = 75882922900868,
+	moeda = 76420681266665,
+	morcego = 93341224857225,
+	nota = 99992710323908,
+	pena = 83814734398864,
+	petala = 80107201580470,
+	pixel = 131423017659613,
+	pizza = 127692125873333,
+	raio = 124315513834857,
+	trevo = 83342709961024,
 } :: { [string]: number }
