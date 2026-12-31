@@ -9,6 +9,7 @@ local function entrar(S, id, nome, op)
 	return C
 end
 return function(ok)
+	for _, t in E.nuvem do table.clear(t) end -- contas novas: os outros testes usam o mesmo simulador
 	local function limpo(nome) ok(#E.erros == 0 and #E.avisos == 0, nome .. ": nenhum erro"); table.clear(E.erros); table.clear(E.avisos) end
 	local S = E.servidor()
 	local A = entrar(S, 1, "Rodrigo")
