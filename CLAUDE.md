@@ -31,6 +31,17 @@ Site: https://rmcplays.github.io/AeroVolei/ (GitHub Pages, publica sozinho a cad
 - Inspirado no Rocket League: avião do jogador, personalizado, no centro; opções à esquerda.
 - Acabamento de estúdio grande (pedido em 29/12/2026), sem comprometer o desempenho. Letras Barlow, fundo grafite, destaque amarelo; azul e laranja só para os times. Placas inclinadas, sem caixas arredondadas.
 
+## Jeito de programar
+
+Regras do Ponytail (github.com/DietrichGebert/ponytail, licença MIT), adotadas a pedido do RmC em 31/12/2026 para gastar menos do plano. Valem para o código, nunca para o acabamento do jogo: visual, desempenho e o que ele pediu são feitos por inteiro.
+
+- Antes de escrever, ler o trecho que muda e listar tudo o que a mudança alcança: quem chama, testes, as duas versões do jogo.
+- Usar a primeira opção que resolve de verdade: não fazer o que ninguém pediu; aproveitar o que já existe no projeto; recurso do navegador ou do Roblox; biblioteca já instalada; só então código novo, o mínimo.
+- Sem camada, opção ou configuração "para depois". Apagar é melhor que somar. Biblioteca nova não entra por poucas linhas.
+- Defeito: achar todos os que chamam a função e corrigir a causa uma vez, no lugar comum.
+- Lógica nova que não seja trivial deixa um teste pequeno. Atalho com limite conhecido leva um comentário dizendo o limite.
+- Nunca cortar: validação do que vem de fora, proteção contra perda de dados, segurança e acessibilidade.
+
 ## Comandos
 
 ```
