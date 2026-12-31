@@ -10,6 +10,7 @@ local P = {}
 export type Party = {
 	cod: string, lider: number, gente: { number }, nomes: { [number]: string },
 	fora: { [number]: number }, -- caiu ou está chegando: até quando a vaga fica guardada
+	viaja: number?, -- todos estão indo para outro servidor: até lá a liderança não muda
 	espera: { size: number, ate: number }?, -- fila que recomeça quando todos chegarem
 }
 local parties: { [string]: Party } = {}
@@ -37,13 +38,14 @@ function P.mostrar(p: Party)
 	for _, s in P.presentes(p) do P.avisar(s, "party", { cod = p.cod, lider = p.lider, gente = l }) end
 end
 local function anotar(p: Party) task.spawn(Nuvem.guardarParty, p.cod, { j = game.JobId, l = p.lider, g = table.clone(p.gente) }) end
+function P.renovar() for _, p in parties do anotar(p) end end
 local function mudou(p: Party) P.mostrar(p); anotar(p) end
 function P.nova(s: any): Party
 	local p = P.de(s.id)
 	if p then return p end
 	local cod = Nuvem.codigo(6)
 	while parties[cod] do cod = Nuvem.codigo(6) end
-	local n: Party = { cod = cod, lider = s.id, gente = { s.id }, nomes = { [s.id] = s.nome }, fora = {}, espera = nil }
+	local n: Party = { cod = cod, lider = s.id, gente = { s.id }, nomes = { [s.id] = s.nome }, fora = {}, espera = nil, viaja = nil }
 	parties[cod] = n
 	mudou(n)
 	return n
@@ -102,7 +104,7 @@ function P.chegou(s: any, cod: string?, fila: number?)
 		if not s.player.Parent then return end
 		p = parties[cod] -- outro pode ter remontado enquanto a nuvem respondia
 		if not p and type(d) == "table" and type(d.g) == "table" and table.find(d.g, s.id) then
-			local n: Party = { cod = cod, lider = if type(d.l) == "number" then d.l else s.id, gente = {}, nomes = {}, fora = {}, espera = nil }
+			local n: Party = { cod = cod, lider = if type(d.l) == "number" then d.l else s.id, gente = {}, nomes = {}, fora = {}, espera = nil, viaja = nil }
 			for _, id in d.g do if type(id) == "number" and #n.gente < Fila.PARTY then table.insert(n.gente, id); n.fora[id] = os.clock() + 45 end end
 			parties[cod] = n; p = n
 		end
@@ -124,6 +126,7 @@ function P.caiu(s: any)
 	p.fora[s.id] = os.clock() + RESERVA
 	local l = P.presentes(p)
 	if #l == 0 then parties[p.cod] = nil; return end -- foram todos: se mudaram de servidor, a nuvem sabe
+	if p.viaja and os.clock() < p.viaja then return end
 	if p.lider == s.id then p.lider = l[1].id end
 	mudou(p)
 end
@@ -132,6 +135,11 @@ function P.passo()
 	local agora = os.clock()
 	for _, p in table.clone(parties) do
 		for id, ate in table.clone(p.fora) do if agora > ate then tirar(p, id) end end
+		if p.viaja and agora > p.viaja then -- alguém ficou para trás
+			p.viaja = nil
+			local l = P.presentes(p)
+			if parties[p.cod] and l[1] then if p.fora[p.lider] then p.lider = l[1].id end; mudou(p) end
+		end
 		local e = p.espera
 		if e and parties[p.cod] and (next(p.fora) == nil or agora > e.ate) then
 			p.espera = nil
@@ -154,7 +162,9 @@ function P.convidar(s: any, alvo: any): string?
 	if #p.gente >= Fila.PARTY then return "A party está cheia: o máximo são 6 jogadores." end
 	if table.find(p.gente, alvo) then return "Essa pessoa já está na party." end
 	if not entregar(alvo, s.nome, p.cod) then
-		-- está em outro servidor: o recado vai para todos, e só o servidor da pessoa entrega
+		-- está em outro servidor: só vale para amigos. O recado vai para todos, e só o servidor da pessoa entrega
+		local ok, amigo = pcall(function() return s.player:IsFriendsWithAsync(alvo) end)
+		if not ok or not amigo then return "Essa pessoa não está mais neste servidor." end
 		if not pcall(function() MessagingService:PublishAsync("convites", { p = alvo, n = s.nome, c = p.cod }) end) then return "O Roblox não entregou o convite. Tente de novo." end
 	end
 	return nil

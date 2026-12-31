@@ -6,12 +6,14 @@ local RunService = game:GetService("RunService")
 local StarterGui = game:GetService("StarterGui")
 local GuiService = game:GetService("GuiService")
 local UserInputService = game:GetService("UserInputService")
+local SocialService = game:GetService("SocialService")
 local Comum = game:GetService("ReplicatedStorage"):WaitForChild("Comum")
 local Sim = require(Comum.Sim)
 local Regras = require(Comum.Regras)
 local Estado = require(Comum.Estado)
 local Gravacao = require(Comum.Gravacao)
 local Rede = require(Comum.Rede)
+local Itens = require(Comum.Itens)
 local Malhas = require(script.Malhas)
 local Mapa = require(script.Mapa)
 local Arena = require(script.Arena)
@@ -29,6 +31,7 @@ local Telas = require(script.Telas)
 local K = Malhas.K
 local PASSO = Regras.PASSO
 local canais = Rede.pegar()
+local function pedir(acao: string, x: any?) canais.Pedir:FireServer(acao, x) end
 local acoes = Telas.acoes
 
 -- ---------- estado ----------
@@ -121,7 +124,7 @@ end
 function acoes.vitrine()
 	vitrineVez += 1
 	local vez = vitrineVez
-	local novo = Aviao.novo({ team = 0, meu = false, pintura = table.clone(Loja.v.skins[Telas.editando]), vitrine = true, escala = 1.6 })
+	local novo = Aviao.novo({ team = 0, meu = false, pintura = if Telas.prova then table.clone(Telas.prova) else Loja.pintura(Telas.editando), vitrine = true, escala = 1.6 })
 	novo.mostrar(false)
 	task.spawn(function()
 		while not novo.pronto do task.wait() end
@@ -203,6 +206,7 @@ end
 local function largar(tela: string)
 	montagem += 1; montando = false
 	Hud.abrir()
+	if modo == "solo" then pedir("solo", false) end
 	modo = "menu"; meus = {}; ficha = nil; tocador = nil; foraInfo = nil; resultadoFim = nil
 	for _, a in avioes do a.destruir() end
 	table.clear(avioes)
@@ -221,24 +225,24 @@ function acoes.solo(dois: boolean)
 	local eu = j.planes[1]
 	eu.human = "p1"; eu.name = Players.LocalPlayer.DisplayName
 	local humanos = { eu }
-	local pint: { [Sim.Aviao]: any } = { [eu] = Loja.v.skins[1] }
+	local pint: { [Sim.Aviao]: any } = { [eu] = Loja.pintura(1) }
 	if dois then -- mesmo time se houver vaga; senão, um contra o outro
 		local q = j.planes[if Loja.v.solo.vs == "coop" and o.size > 1 then 2 else o.size + 1]
-		q.human = "p2"; q.name = "Jogador 2"; pint[q] = Loja.v.skins[2]; table.insert(humanos, q)
+		q.human = "p2"; q.name = "Jogador 2"; pint[q] = Loja.pintura(2); table.insert(humanos, q)
 	end
 	if o.diff < 0 then Sim.removeBots(j) end
 	local ids, pinturas = {}, {}
-	for _, p in humanos do table.insert(ids, p.id); pinturas[p.id] = pint[p] end
+	for _, p in humanos do table.insert(ids, p.id); pinturas[p.id] = pint[p]; p.ex = Itens.eixos(pint[p].plane) end
 	local id = Regras.sortearMapa(o.map)
 	local pil = pilotosDe(j, pinturas)
-	modo = "solo"; ficha = nil
+	modo = "solo"; ficha = nil; pedir("solo", true)
 	gravador = Gravacao.novo(id, pil :: any)
 	preparar(j, ids, pil, id, Regras.NOMES_MAPAS[id], function() end)
 end
 
 -- ---------- online ----------
-local function pedir(acao: string, x: any?) canais.Pedir:FireServer(acao, x) end
 local function entrarOnline(f: any)
+	tocador = nil; Telas.barraReplay(nil)
 	ficha = f
 	modo = "online"
 	Telas.fila(nil); Telas.volta(nil)
@@ -248,6 +252,7 @@ local function entrarOnline(f: any)
 	for i, p in j.planes do
 		local q = f.pilotos[i]
 		p.id = i; p.team = q.team; p.name = q.nome; p.human = if q.bot then nil else i
+		p.ex = Itens.eixos(Regras.limparPintura(q.pintura).plane)
 	end
 	seq = 0; tiqueServidor = -1; table.clear(pendentes); parado = true; foraInfo = nil; resultadoFim = nil; ultimoEstado = os.clock()
 	gravador = Gravacao.novo(f.mapa, f.pilotos)
@@ -284,11 +289,13 @@ local avisos: { [string]: (any) -> () } = {
 	end,
 	pontos = function(p) Telas.dados.pontos = p; Telas.perfil() end,
 	fila = function(x)
+		if x and modo == "online" and Telas.temFim() then largar("home") end -- o líder da party já procura outra
 		if x and modo == "menu" then
 			Telas.fila(x)
 		elseif not x then Telas.fila(nil) end
 	end,
 	sala = function(s)
+		if s and not Telas.naSala() and (modo == "replay" or (modo == "online" and Telas.temFim())) then largar("home") end
 		Telas.sala(s)
 	end,
 	partida = entrarOnline,
@@ -304,6 +311,17 @@ local avisos: { [string]: (any) -> () } = {
 	end,
 	wo = function(x) if ficha and x.partida == ficha.id then wo = x.texto; Hud.aviso(x.texto) end end,
 	volta = function(x) if modo == "menu" then Telas.volta(x) end end,
+	itens = function(x)
+		Loja.itens = x.i or {}; Loja.dono = x.dono == true
+		if x.novo then
+			local v = Itens.vendas[x.novo]
+			Som.tocar("vitoria"); Hud.aviso(if v then `Comprado! {v.nome}` else "Comprado!")
+			Telas.comprou(x.novo)
+		elseif Telas.atual ~= "" then acoes.vitrine(); if Telas.atual == "custom" then Telas.abrir("custom") end end
+	end,
+	party = function(p) Telas.party(p) end,
+	convite = function(x) Som.tocar("go"); if modo ~= "menu" then Hud.aviso(x.nome .. " chamou você para a party. O convite está no menu.") end; Telas.convite(x.nome, x.cod) end,
+	menu = function() if modo ~= "menu" then largar("home") end; Telas.sala(nil); if Telas.atual == "lobby" or Telas.atual == "online" then Telas.abrir("home") end end,
 	erro = function(s) Telas.erro(s); Hud.aviso(s) end,
 	aviso = function(s) Hud.aviso(s) end,
 }
@@ -315,6 +333,44 @@ local function receber(tipo: string, x: any)
 end
 canais.Avisar.OnClientEvent:Connect(receber)
 
+function acoes.comprar(chave: string) pedir("comprar", chave) end
+-- ---------- party ----------
+function acoes.party_entrar(c: string) if #c == 6 then pedir("party_entrar", c) else Telas.erro("O código da party tem 6 letras.") end end
+function acoes.party_sair() pedir("party_sair") end
+function acoes.party_convidar(id: number) pedir("party_convidar", id) end
+function acoes.party_expulsar(id: number) pedir("party_expulsar", id) end
+function acoes.party_lider(id: number) pedir("party_lider", id) end
+-- quem dá para chamar: gente deste servidor e amigos com o jogo aberto em outro
+function acoes.party_lista()
+	local eu = Players.LocalPlayer
+	local l, ja = {}, { [eu.UserId] = true }
+	for _, p in Players:GetPlayers() do if not ja[p.UserId] then ja[p.UserId] = true; table.insert(l, { id = p.UserId, nome = p.DisplayName, perto = true }) end end
+	Telas.dados.gente = l
+	task.spawn(function()
+		local ok, on = pcall(function() return eu:GetFriendsOnlineAsync(100) end)
+		if not ok or type(on) ~= "table" then return end
+		local mais = false
+		for _, a: any in on do
+			if a.PlaceId == game.PlaceId and not ja[a.VisitorId] then ja[a.VisitorId] = true; mais = true; table.insert(l, { id = a.VisitorId, nome = a.DisplayName or a.UserName, perto = false }) end
+		end
+		if mais and Telas.dados.gente == l and Telas.atual == "party" then Telas.abrir("party") end
+	end)
+end
+-- janela de convite do próprio Roblox: chega como notificação para o amigo, já com o código da party
+function acoes.party_amigos()
+	task.spawn(function()
+		if not Telas.naParty() then pedir("party_criar"); local t = os.clock(); while not Telas.naParty() and os.clock() - t < 5 do task.wait(0.1) end end
+		local p = Telas.naParty()
+		if not p then return end
+		local ok = pcall(function()
+			if not SocialService:CanSendGameInviteAsync(Players.LocalPlayer) then error("sem convite") end
+			local o = Instance.new("ExperienceInviteOptions")
+			o.LaunchData = "party:" .. p.cod
+			SocialService:PromptGameInvite(Players.LocalPlayer, o)
+		end)
+		if not ok then Hud.aviso("O Roblox não deixou convidar por aqui. Passe o código da party ao seu amigo: " .. p.cod) end
+	end)
+end
 function acoes.fila(n: number) Telas.fila({ size = n, n = 1, falta = 0 }); pedir("fila", n) end
 function acoes.cancelar() Telas.fila(nil); pedir("cancelar") end
 function acoes.sala_criar() pedir("sala_criar", Loja.v.solo) end
@@ -529,6 +585,18 @@ local function mostrarFim()
 	if resultadoFim then e.pontos = resultadoFim.pontos; e.delta = resultadoFim.delta end
 	Telas.fim(e)
 end
+-- a física trata o avião como uma forma compacta; o desenho tem asas. Perto de parede, chão, teto e rede o desenho chega
+-- um pouco para dentro, para nenhuma asa atravessar. Só muda o que se vê, nunca a física
+local function caber(p: Vector3, giro: CFrame, m: Vector3): Vector3
+	local a, b, c = giro.RightVector * m.X, giro.UpVector * m.Y, giro.LookVector * m.Z
+	local function vai(x: number, y: number, z: number): number return (math.abs(x) ^ 1.4 + math.abs(y) ^ 1.4 + math.abs(z) ^ 1.4) ^ (1 / 1.4) end
+	local A = Sim.A
+	local ex, ey, ez = vai(a.X, b.X, c.X), vai(a.Y, b.Y, c.Y), vai(a.Z, b.Z, c.Z)
+	local x, y, z = math.clamp(p.X, ex - A.HW, A.HW - ex), math.clamp(p.Y, ey, A.H - ey), math.clamp(p.Z, ez - A.HL, A.HL - ez)
+	local rede = math.clamp(A.NET + ey - y, 0, 1) -- some aos poucos quando o avião passa por cima da rede
+	if rede > 0 and math.abs(z) < ez then z += ((if z >= 0 then ez else -ez) - z) * rede end
+	return Vector3.new(x, y, z)
+end
 local function desenhar(dt: number, t: number)
 	local garagem = modo == "menu"
 	local ps, cfs = {} :: { BasePart }, {} :: { CFrame }
@@ -547,7 +615,7 @@ local function desenhar(dt: number, t: number)
 				giros[i] = giro
 			end
 			lugares[i] = pos * K
-			av.mover(CFrame.new(pos * K) * giro, t, dt, p.boosting == true, p.roll, ps, cfs)
+			av.mover(CFrame.new(caber(pos, giro, av.meia) * K) * giro, t, dt, p.boosting == true, p.roll, ps, cfs)
 		end
 	end
 	if vitrine then
@@ -679,15 +747,13 @@ local function comecar()
 		U.formas(Malhas.imagem)
 		U.nomesIcones = telas.h.icones
 		U.icones = Malhas.imagemDe(telas, "icones")
+		Telas.dados.folha = function(n: string): any return Malhas.imagemDe(telas, n) end
 		Telas.dados.emblemas = Malhas.imagemDe(telas, "emblemas")
 		Telas.dados.aulas = telas.h.aulas
 		Telas.dados.aula = function(i: number): any return Malhas.imagemDe(telas, "aula" .. i) end
 	end
 	anda(0.12, "Montando os aviões")
 	Aviao.preparar(function(k) anda(0.12 + k * 0.28) end)
-	local d = Aviao.dados()
-	if d then Telas.dados.nomes = d.h.nomes end
-	if telas then Telas.dados.pinturas = Malhas.imagemDe(telas, "pinturas") end
 	anda(0.4, "Montando a arena")
 	Arena.montar(function(k) anda(0.4 + k * 0.28) end)
 	anda(0.68, "Montando o mapa")

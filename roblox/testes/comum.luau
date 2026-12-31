@@ -1,5 +1,6 @@
 local fs, serde = require("@lune/fs"), require("@lune/serde")
 local Sim, Estado, Gravacao, Regras, Pacote = require("../src/comum/Sim"), require("../src/comum/Estado"), require("../src/comum/Gravacao"), require("../src/comum/Regras"), require("../src/comum/Pacote")
+local Itens, Catalogo = require("../src/comum/Itens"), require("../src/comum/Catalogo")
 local function perto(a, b, e) return math.abs(a - b) <= (e or 1e-3) end
 return function(ok)
 	local g = Sim.makeGame({ size = 3, diff = 2 })
@@ -54,8 +55,36 @@ return function(ok)
 
 	local o = Regras.limparOpcoes({ size = 99, target = "x", map = "../", diff = 0 / 0 })
 	ok(o.size == 2 and o.target == 7 and o.map == "random" and o.diff == 1 and o.touchRule, "opções inventadas viram o padrão")
-	ok(Regras.limparPintura({ paint = 3, decal = 99, turbo = 0 }).paint == 3 and Regras.limparPintura({ decal = 99 }).decal == 0 and Regras.limparPintura({ turbo = 0 }).turbo == 4, "pintura inventada vira o padrão")
+	ok(Regras.limparPintura({ paint = 3, decal = 999, turbo = 0 }).paint == 3 and Regras.limparPintura({ decal = 999 }).decal == 0 and Regras.limparPintura({ plane = 17 }).plane == 0 and Regras.limparPintura({}).plane == 0 and Regras.limparPintura({ turbo = 0 }).turbo == 4, "pintura inventada vira o padrão")
 	ok(Regras.divisao(1000) == 2 and Regras.divisao(1700) == 6 and Regras.avanco(1000) == 0.5, "divisões")
+
+	-- loja: quantidades, preços e o que cada um pode usar
+	local C = Catalogo
+	ok(#C.cores == 54 and #C.adesivos == 133 and #C.pilotos == 48 and #C.avioes == 17 and #C.turbos >= 52, `três vezes mais opções: {#C.cores} cores, {#C.adesivos - 1} adesivos, {#C.pilotos} pilotos, {#C.turbos - 1} turbos, {#C.avioes - 1} aviões novos`)
+	local bons, nomes, qtd, jatos = true, {}, 0, 0
+	for chave, v in Itens.vendas do
+		qtd += 1
+		if nomes[v.nome] then bons = false; print("nome repetido", v.nome) end; nomes[v.nome] = true
+		if v.preco < 50 or v.preco > (if v.aba == "plane" then 500 else 300) or v.preco % 1 ~= 0 or #v.nome > 50 then bons = false; print("preço ou nome", chave, v.preco) end
+		if v.aba == "plane" then if v.preco == 500 then jatos += 1 elseif v.preco ~= 300 then bons = false end end
+	end
+	ok(bons and jatos == 1, `{qtd} itens à venda, preços de 50 a 300, aviões a 300 e o jato a 500`)
+	local tudo = { paint = 20, tips = 1, ring = 21, turbo = 20, cockpit = 20, decal = 50, plane = 16 }
+	local meu = Itens.soMeus(tudo, Regras.PADRAO, function(k) return k == "cor-20" or k == "aviao-16" end)
+	ok(meu.paint == 20 and meu.tips == 1 and meu.ring == 0 and meu.turbo == 4 and meu.cockpit == 0 and meu.decal == 0 and meu.plane == 16 and tudo.ring == 21, "o que não foi comprado volta ao padrão")
+	-- hitbox: cada avião tem a sua forma, e o tamanho total é igual para todos
+	local vol, varia = true, 0
+	for i = 1, 16 do
+		local e = Itens.eixos(i)
+		local m = (e[1] * e[2] * e[3]) ^ (1 / 3)
+		if math.abs(m - 1.7) > 0.01 then vol = false; print(i, m) end
+		for k = 1, 3 do varia = math.max(varia, math.abs(e[k] / 1.7 - 1)) end
+	end
+	ok(vol and varia > 0.05 and varia < 0.16 and Itens.eixos(0) == nil, string.format("hitbox com a forma de cada avião e o mesmo tamanho total (varia até %.0f%%)", varia * 100))
+	local av = { yaw = 0, pitch = 0, roll = 0, ex = { 1.5, 1.6, 2 } }
+	ok(perto(Sim.alcance(av, 0, 0, 1), 2) and perto(Sim.alcance(av, 1, 0, 0), 1.5) and perto(Sim.alcance(av, 0, 1, 0), 1.6), "a hitbox acompanha o avião parado")
+	av.yaw = math.pi / 2; ok(perto(Sim.alcance(av, 1, 0, 0), 2) and perto(Sim.alcance(av, 0, 0, 1), 1.5), "e vira junto com ele")
+	av.yaw = 0; av.roll = math.pi / 2; ok(perto(Sim.alcance(av, 0, 1, 0), 1.5) and perto(Sim.alcance(av, 1, 0, 0), 1.6), "e inclina junto com ele")
 
 	-- todos os pacotes abrem e respeitam os limites do Roblox
 	local certos, total = true, 0
@@ -73,5 +102,5 @@ return function(ok)
 		for k, im in p.h.imagens do if im.w > 1024 or im.h > 1024 then certos = false; print(nome, k, im.w, im.h) end end
 		if nome == "pintura-1" then local px, a, b = Pacote.pixels(p, "p"); ok(a == 512 and b == 1024 and buffer.len(px) == 512 * 1024 * 4, "imagem abre") end
 	end
-	ok(certos and total == 57, `{total} pacotes de modelos dentro dos limites`)
+	ok(certos and total >= 57 + 88 + 32 + 16, `{total} pacotes de modelos dentro dos limites`)
 end

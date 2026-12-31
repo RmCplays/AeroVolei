@@ -51,8 +51,30 @@ return function(ok)
 
 	-- fila
 	ok(Fila.marcar(1, 1, nil, 0) == nil and Fila.marcar(2, 1, nil, 0) == 3 and Fila.marcar(2, 2, nil, 0) == 15 and Fila.marcar(3, 2, 15, 5) == 15 and Fila.marcar(4, 2, 15, 5) == 8 and Fila.marcar(1, 2, 15, 5) == nil, "tempos da fila")
-	local a, para = Fila.anuncio(nil, "A", 1, 5, 100); ok(a.j == "A" and not para, "primeiro servidor anuncia a fila")
-	local b, vai = Fila.anuncio(a, "B", 1, 5, 105); ok(vai == "A" and b.v == 4 and b.j == "A", "segundo servidor manda o jogador para o primeiro")
-	b, vai = Fila.anuncio({ j = "A", t = 100, v = 0 }, "B", 1, 5, 105); ok(b == nil and vai == nil, "não manda para fila sem vaga")
-	b, vai = Fila.anuncio({ j = "A", t = 100, v = 3 }, "B", 1, 5, 120); ok(b.j == "B" and vai == nil, "anúncio velho é trocado")
+	local a, para = Fila.anuncio(nil, "A", { 1 }, 2, 3, 100); ok(a.j == "A" and a.a == 2 and a.b == 3 and not para, "primeiro servidor anuncia a fila")
+	local b, vai = Fila.anuncio(a, "B", { 1 }, 2, 3, 105); ok(vai == "A" and b.a + b.b == 4 and b.j == "A", "segundo servidor manda o jogador para o primeiro")
+	b, vai = Fila.anuncio(a, "B", { 3 }, 0, 3, 105); ok(vai == "A" and b.b == 0 and b.a == 2, "a party de 3 vai para o lado que tem 3 vagas")
+	b, vai = Fila.anuncio({ j = "A", t = 100, a = 1, b = 1 }, "B", { 2 }, 0, 2, 105); ok(b == nil and vai == nil, "a party nunca é separada para caber")
+	b, vai = Fila.anuncio({ j = "A", t = 100, a = 0, b = 0 }, "B", { 1 }, 1, 2, 105); ok(b == nil and vai == nil, "não manda para fila sem vaga")
+	b, vai = Fila.anuncio({ j = "A", t = 100, a = 1, b = 2 }, "B", { 1 }, 1, 2, 120); ok(b.j == "B" and vai == nil, "anúncio velho é trocado")
+
+	-- party na fila
+	ok(Fila.cabe(1, 1) and not Fila.cabe(2, 1) and Fila.cabe(2, 2) and Fila.cabe(2, 3) and not Fila.cabe(3, 2) and Fila.cabe(3, 3) and not Fila.cabe(4, 3), "tamanho da party limita os modos")
+	local function monta(gr, v) local l, x, y = Fila.montar(gr, v, v); return l, x, y end
+	local l, x, y = monta({ 2, 1, 1 }, 2); ok(x == 2 and y == 2 and l[2] == l[3] and l[1] ~= l[2], "2v2: a dupla contra dois avulsos")
+	l, x, y = monta({ 3, 2, 1 }, 3); ok(x == 3 and y == 3 and l[2] == l[3] and l[1] ~= l[2], "3v3: o trio contra dupla e avulso")
+	l, x, y = monta({ 2, 2, 1, 1 }, 3); ok(x == 3 and y == 3 and l[1] ~= l[2], "3v3: duas duplas ficam em times diferentes")
+	l, x, y = monta({ 2 }, 2); ok((x == 0) ~= (y == 0), "uma dupla sozinha espera adversário")
+	l, x, y = monta({ 2, 2, 2 }, 2); ok(x == 2 and y == 2 and l[1] and l[2] and not l[3], "quem chegou antes joga primeiro")
+	l, x, y = monta({ 1, 1 }, 1); ok(x == 1 and y == 1, "1v1 normal")
+	-- sorteio grande: ninguém passa do limite e nenhum time fica vazio podendo encher
+	local bom = true
+	for _ = 1, 400 do
+		local v = math.random(1, 3)
+		local gr = {}; for i = 1, math.random(1, 7) do gr[i] = math.random(1, v) end
+		local q, p0, p1 = monta(gr, v); local c = { [0] = 0, [1] = 0 }
+		for i, t in q do c[t] += gr[i] end
+		if c[0] ~= p0 or c[1] ~= p1 or p0 > v or p1 > v or (#gr > 1 and (p0 == 0 or p1 == 0)) then bom = false end
+	end
+	ok(bom, "400 filas sorteadas montadas certo")
 end

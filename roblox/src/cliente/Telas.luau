@@ -5,6 +5,8 @@ local Comum = game:GetService("ReplicatedStorage").Comum
 local Sim = require(Comum.Sim)
 local Regras = require(Comum.Regras)
 local Gravacao = require(Comum.Gravacao)
+local Itens = require(Comum.Itens)
+local Fila = require(Comum.Fila)
 local U = require(script.Parent.UI)
 local Loja = require(script.Parent.Loja)
 local Video = require(script.Parent.Video)
@@ -15,9 +17,9 @@ local T = {}
 -- o que os botões fazem de verdade; init.client preenche
 T.acoes = {} :: { [string]: (...any) -> ...any }
 local function faz(n: string, ...): ...any local f = T.acoes[n]; if f then return f(...) end; return nil end
-T.dados = { pontos = nil :: any, nomes = nil :: any, pinturas = nil :: any, emblemas = nil :: any, aulas = nil :: any, aula = function(_i: number): any return nil end }
+T.dados = { pontos = nil :: any, folha = function(_nome: string): any return nil end, gente = {} :: { any }, emblemas = nil :: any, aulas = nil :: any, aula = function(_i: number): any return nil end }
 T.atual = "" -- tela do menu aberta ("" = nenhuma)
-T.aba = "paint" -- aba da garagem
+T.aba = "plane" -- aba da garagem
 T.editando = 1
 T.temReplay = function(): boolean return false end
 T.dePausa = false
@@ -25,6 +27,7 @@ T.dePausa = false
 local camada: U.Camada? = nil
 local cantos: Frame? = nil
 local filaF: Frame? = nil
+local conviteF: Frame? = nil
 local estadoFila: any = nil
 local estadoVolta: any = nil
 local estadoSala: any = nil
@@ -42,7 +45,7 @@ end
 local X = 3.4
 local function limpar()
 	if camada then U.tirar(camada); camada.f:Destroy(); camada = nil end
-	cantos = nil; filaF = nil; erro = nil; musica = nil
+	cantos = nil; filaF = nil; conviteF = nil; erro = nil; musica = nil
 	Controles.captura = nil
 end
 local function rolar(c: U.Camada, pai: Instance, x: number, y: number, w: number, h: number, dentro: number): ScrollingFrame
@@ -83,6 +86,83 @@ local function perfil()
 	U.placa(f, 6.5, 4.8, 15.9, 0.36, U.TINTA3); U.placa(f, 6.5, 4.8, math.max(0.02, 15.9 * Regras.avanco(mmr)), 0.36, U.SOL)
 end
 T.perfil = perfil
+-- ---------- party no canto do menu ----------
+local estadoParty: any = nil
+local convites: { { nome: string, cod: string, ate: number } } = {}
+local desenharConvite: () -> ()
+local function euId(): number local p = game:GetService("Players").LocalPlayer; return if p then p.UserId else 0 end
+function T.naParty(): any return estadoParty end
+local function lidero(): boolean return estadoParty == nil or estadoParty.lider == euId() end
+-- quantos vão junto: quem caiu não conta
+local function quantos(): number
+	if not estadoParty then return 1 end
+	local n = 0
+	for _, m in estadoParty.gente do if not m.fora then n += 1 end end
+	return n
+end
+local function foto(pai: Instance, x: number, y: number, t: number, id: number): ImageLabel
+	local o = Instance.new("ImageLabel")
+	o.BackgroundColor3 = U.TINTA3; o.BorderSizePixel = 0; o.Position = UDim2.fromOffset(x * R, y * R); o.Size = UDim2.fromOffset(t * R, t * R)
+	if id > 0 then o.Image = `rbxthumb://type=AvatarHeadShot&id={id}&w=150&h=150` end
+	o.Parent = pai
+	return o
+end
+local function soltar(f: Frame?)
+	local c = camada
+	if not f then return end
+	if c then for i = #c.itens, 1, -1 do if c.itens[i].o:IsDescendantOf(f) then table.remove(c.itens, i) end end end
+	f:Destroy()
+end
+-- faixa com as 6 vagas, embaixo do perfil: clicar abre a tela da party
+local function faixa()
+	local pai, c = cantos, camada
+	if not pai or not c then return end
+	soltar(pai:FindFirstChild("Party") :: Frame?)
+	local f = U.quadro(pai, U.W - 25.5, 8.4, 23.5, 4.4, U.TINTA, 0.15); f.Name = "Party"
+	local b = U.alvo(f, 0, 0, 23.5, 4.4)
+	local risco = U.quadro(b, 0, 4.2, 23.5, 0.2, U.SOL)
+	local gente = if estadoParty then estadoParty.gente else { { id = euId(), nome = T.nome(), fora = false } }
+	for i = 1, Fila.PARTY do
+		local x = 0.65 + (i - 1) * 3.75
+		local m = gente[i]
+		if m then
+			local o = foto(b, x, 0.45, 3.3, m.id)
+			if m.fora then o.ImageTransparency = 0.65 end
+			if estadoParty and m.id == estadoParty.lider then U.placa(b, x, 3.45, 3.3, 0.4, U.SOL) end
+		else
+			local q = U.quadro(b, x, 0.45, 3.3, 3.3, U.BRANCO, 0.93)
+			U.texto(q, 0, 0, 3.3, 3.2, "+", { t = 1.9, c = true, a = "c", cor = U.CINZA })
+		end
+	end
+	local it = U.item(c, b, function(on) f.BackgroundColor3 = if on then U.TINTA3 else U.TINTA; risco.BackgroundTransparency = if on then 0 else 1 end, function() T.abrir("party") end)
+	it.realce(false); it.prioridade = -4
+end
+function T.party(p: any)
+	estadoParty = p
+	if T.atual == "party" or T.atual == "play" then T.abrir(T.atual) else faixa() end
+end
+desenharConvite = function()
+	local pai, c = cantos, camada
+	soltar(conviteF); conviteF = nil
+	local v = convites[1]
+	if not pai or not c or not v then return end
+	local y = 13.3
+	if filaF then y += filaF.Size.Y.Offset / R + 0.6 end
+	local f = U.quadro(pai, U.W - 35, y, 33, 6.4, U.TINTA); f.ZIndex = 3
+	U.quadro(f, 0, 6.2, 33, 0.2, U.SOL)
+	U.texto(f, 1.3, 0.5, 30.4, 1.7, "Convite para party", { t = 1.4, c = true, p = 900, i = true, m = true })
+	U.texto(f, 1.3, 2.1, 30.4, 1.3, v.nome .. " chamou você para jogar junto", { t = 0.95, cor = U.CINZA, corta = true })
+	U.botao(c, f, 1.3, 3.6, 10, 2.2, "Aceitar", "principal", function() table.remove(convites, 1); desenharConvite(); faz("party_entrar", v.cod) end).item.prioridade = 4
+	U.botao(c, f, 11.8, 3.6, 10, 2.2, "Recusar", "normal", function() table.remove(convites, 1); desenharConvite() end)
+	conviteF = f
+end
+function T.convite(nome: string, cod: string)
+	if estadoParty and estadoParty.cod == cod then return end
+	for i, v in convites do if v.cod == cod then table.remove(convites, i); break end end
+	table.insert(convites, 1, { nome = nome, cod = cod, ate = os.clock() + 60 })
+	if #convites > 5 then table.remove(convites) end
+	desenharConvite()
+end
 local function desenharFila()
 	local pai, c = cantos, camada
 	if not pai or not c then return end
@@ -102,7 +182,7 @@ local function desenharFila()
 		filaF:Destroy(); filaF = nil
 	end
 	if estadoFila then
-		local f = U.quadro(pai, U.W - 36, 8.6, 34, 4.6, U.TINTA); f:SetAttribute("tipo", "fila"); f.ZIndex = 3
+		local f = U.quadro(pai, U.W - 36, 13.3, 34, 4.6, U.TINTA); f:SetAttribute("tipo", "fila"); f.ZIndex = 3
 		U.quadro(f, 0, 4.4, 34, 0.2, U.SOL)
 		U.texto(f, 1.4, 0.55, 20, 1.8, `Procurando {estadoFila.size}v{estadoFila.size}`, { t = 1.5, c = true, p = 900, i = true, m = true })
 		U.texto(f, 1.4, 2.4, 24, 1.3, "Entrando na fila…", { t = 0.95, cor = U.CINZA }).Name = "info"
@@ -111,7 +191,7 @@ local function desenharFila()
 		desenharFila()
 	elseif estadoVolta then
 		local v = estadoVolta
-		local f = U.quadro(pai, U.W - 35, 8.6, 33, if v.nota then 3.6 else 6.6, U.TINTA); f:SetAttribute("tipo", if v.nota then "nota" else "volta"); f.ZIndex = 3
+		local f = U.quadro(pai, U.W - 35, 13.3, 33, if v.nota then 3.6 else 6.6, U.TINTA); f:SetAttribute("tipo", if v.nota then "nota" else "volta"); f.ZIndex = 3
 		U.quadro(f, 0, (if v.nota then 3.4 else 6.4), 33, 0.2, if v.nota then U.LARANJA else U.SOL)
 		if v.nota then
 			U.texto(f, 1.3, 0, 26, 3.4, v.nota, { t = 1.1, p = 700 })
@@ -125,6 +205,7 @@ local function desenharFila()
 		end
 		filaF = f
 	end
+	desenharConvite()
 end
 function T.textoVolta(): string
 	local v = estadoVolta
@@ -140,6 +221,9 @@ function T.volta(e: any) if e and e.resta then e.ate = os.clock() + e.resta end;
 function T.ocupado(): boolean return estadoFila ~= nil or (estadoVolta ~= nil and not estadoVolta.nota) end
 -- uma vez por segundo
 function T.segundo()
+	local n = #convites
+	for i = n, 1, -1 do if os.clock() > convites[i].ate then table.remove(convites, i) end end
+	if #convites ~= n then desenharConvite() end
 	if estadoVolta and not estadoVolta.nota then
 		if os.clock() > estadoVolta.ate then T.volta({ nota = "A partida acabou sem você" }) else desenharFila() end
 	end
@@ -171,7 +255,7 @@ local function lista(c: U.Camada, pai: Instance, y: number, l: { { any } })
 	for i, x in l do U.botao(c, pai, 0, y + (i - 1) * 3.3, 24, 3.15, x[1], "lista", x[2]).item.prioridade = -i * 0.01 end
 end
 function telas.home(c, pai)
-	local y = math.max(1.5, (U.H - 40) / 2)
+	local y = math.max(1, (U.H - 43) / 2)
 	U.texto(pai, 0, y, 24, 4.9, "Aero", { t = 5.4, c = true, p = 900, i = true, m = true })
 	U.texto(pai, 1.6, y + 4.6, 24, 4.9, "Vôlei", { t = 5.4, c = true, p = 900, i = true, m = true, cor = U.SOL })
 	U.placa(pai, 0.2, y + 10.1, 7.5, 0.34, U.AZUL); U.placa(pai, 8.05, y + 10.1, 7.5, 0.34, U.LARANJA)
@@ -181,10 +265,10 @@ function telas.home(c, pai)
 	j.texto.TextXAlignment = Enum.TextXAlignment.Left; j.texto.Position += UDim2.fromOffset(1.2 * R, 0); j.texto.FontFace = Font.new("rbxasset://fonts/families/RobotoCondensed.json", Enum.FontWeight.Heavy, Enum.FontStyle.Italic)
 	for _, x in j.o:GetChildren() do if x:IsA("TextLabel") and x ~= j.texto then x.Position += UDim2.fromOffset(1.2 * R, 0) end end
 	lista(c, pai, y + 6.7, {
-		{ "Partida privada", function() T.abrir("private") end }, { "Garagem", function() T.abrir("custom") end }, { "Replays", function() T.abrir("replays") end },
+		{ "Partida privada", function() T.abrir("private") end }, { "Party", function() T.abrir("party") end }, { "Garagem", function() T.abrir("custom") end }, { "Replays", function() T.abrir("replays") end },
 		{ "Tutorial", function() T.abrir("tutorial") end }, { "Opções", function() T.abrir("options") end },
 	})
-	U.texto(pai, 1.3, y + 23.4, 10, 1.2, "By RmC", { t = 0.8, cor = U.PAPEL }).TextTransparency = 0.6
+	U.texto(pai, 1.3, y + 26.7, 10, 1.2, "By RmC", { t = 0.8, cor = U.PAPEL }).TextTransparency = 0.6
 end
 local function frota(b: TextButton, n: number)
 	local x = 24.5 - 1.6 - n * 2 * 1.6 - 0.8
@@ -195,12 +279,16 @@ end
 function telas.play(c, pai)
 	local y = math.max(3, U.H / 2 - 14)
 	cabeca(c, pai, y, "Fila online")
+	local gente, manda = quantos(), lidero()
 	for n, s in { "Duelo", "Duplas", "Trios" } do
+		local cabe = Fila.cabe(gente, n)
+		if not cabe then s = `Não cabe: a party tem {gente}` elseif not manda then s = "Só o líder da party procura" end
 		local b = U.botao(c, pai, 0, y + 4.6 + (n - 1) * 5.2, 24.5, 4.6, `{n} v {n}`, "placa", function() if not T.ocupado() then faz("fila", n) end end, { nota = s })
-		b.item.prioridade = 2 - n * 0.1
+		b.item.prioridade = if cabe and manda then 2 - n * 0.1 else -n
+		b.ligar(cabe and manda)
 		frota(b.o, n)
 	end
-	U.nota(pai, 0.3, y + 20.6, 26, 8, "Partida até 7 pontos, máximo de 3 toques. Com pelo menos 2 jogadores ela começa; bots completam as vagas que sobrarem. Se a sua conexão cair, dá para voltar: em até 1 minuto no 1v1 e em até 3 minutos nas duplas e trios.")
+	U.nota(pai, 0.3, y + 20.6, 26, 8, (if gente > 3 then "Com 4 a 6 na party, jogue em Partida privada. " else "") .. "Partida até 7 pontos, máximo de 3 toques. Com pelo menos 2 jogadores ela começa; bots completam as vagas que sobrarem. Se a sua conexão cair, dá para voltar: em até 1 minuto no 1v1 e em até 3 minutos nas duplas e trios.")
 end
 function telas.private(c, pai)
 	local y = math.max(3, U.H / 2 - 11)
@@ -246,92 +334,177 @@ function telas.online(c, pai)
 	erro = U.texto(pai, 0.3, y + 4.7, 30, 1.5, "", { t = 1, cor = Color3.fromRGB(255, 185, 159) })
 end
 
-local ABAS = { { "paint", "Pintura" }, { "tips", "Pontas" }, { "ring", "Anel" }, { "turbo", "Turbo" }, { "cockpit", "Cabine" }, { "decal", "Adesivos" } }
+local ABAS = { { "plane", "Avião", 4.3 }, { "paint", "Pintura", 4.9 }, { "tips", "Pontas", 4.6 }, { "ring", "Anel", 3.6 }, { "turbo", "Turbo", 4.2 }, { "cockpit", "Piloto", 4.3 }, { "decal", "Adesivos", 5.6 } }
+local ROBUX = utf8.char(0xE002) -- o Roblox desenha esta letra como a moeda dele
+-- formato dos cartões de cada aba: colunas e altura
+local GRADE = { plane = { 3, 8.6 }, cockpit = { 4, 6.4 }, decal = { 5, 5.6 }, turbo = { 6, 4.4 } } :: { [string]: { number } }
+-- experimentando algo que ainda não comprou: aparece só na garagem, nunca é guardado nem vai para a partida
+T.prova = nil :: Regras.Pintura?
+local ABRANGE = { "paint", "tips", "ring", "turbo", "cockpit", "decal", "plane" }
+local function hex(n: number): Color3 return Color3.fromRGB(n // 65536, n // 256 % 256, n % 256) end
+local function degrade(o: GuiObject, l: { number }, giro: number)
+	o.BackgroundColor3 = U.BRANCO
+	local g = Instance.new("UIGradient"); g.Rotation = giro
+	local k = {}
+	for i, c in l do table.insert(k, ColorSequenceKeypoint.new((i - 1) / (#l - 1), hex(c))) end
+	g.Color = ColorSequence.new(k); g.Parent = o
+end
+local function pedaco(pai: Instance, x: number, y: number, w: number, h: number, folha: string, px: number, py: number, pw: number, ph: number)
+	local im = T.dados.folha(folha)
+	if not im then return end
+	local o = U.recorte(pai, x, y, w, h, nil, 1, 1, 0);
+	(o :: any).ImageContent = im; o.ImageRectOffset = Vector2.new(px, py); o.ImageRectSize = Vector2.new(pw, ph)
+end
+local function cartao(b: TextButton, aba: string, v: number, w: number, h: number)
+	local it = Itens.de(aba, v)
+	if aba == "plane" then
+		b.BackgroundColor3 = Color3.fromRGB(44, 56, 76)
+		pedaco(b, 0.2, 0, w - 0.4, (w - 0.4) * 140 / 192, "avioes", v % 4 * 192, v // 4 * 140, 192, 140)
+		U.texto(b, 0.2, h - 1.75, w - 0.4, 1.6, it.n, { t = 1, c = true, a = "c", corta = true })
+	elseif aba == "cockpit" then
+		b.BackgroundColor3 = Color3.fromRGB(44, 56, 76)
+		local n = v % 16
+		pedaco(b, (w - 4) / 2, 0.1, 4, 4, "pilotos" .. v // 16 + 1, n % 8 * 64, n // 8 * 128 + 32, 64, 64)
+		U.texto(b, 0.1, h - 1.75, w - 0.2, 1.6, it.n, { t = 0.88, a = "c", corta = true })
+	elseif aba == "decal" then
+		b.BackgroundColor3 = Color3.fromRGB(58, 71, 92)
+		if v == 0 then U.texto(b, 0, 0, w, h, "Sem", { t = 1.1, c = true, a = "c" })
+		else
+			local n = if v < 45 then v else (v - 45) % 32
+			pedaco(b, (w - 4.4) / 2, 0.2, 4.4, 4.4, if v < 45 then "pinturas" else "loja" .. (v - 45) // 32 + 1, n % 8 * 64, n // 8 * 64, 64, 64)
+		end
+	elseif aba == "turbo" and it.c and #it.c > 1 then degrade(b, it.c, 90)
+	elseif it.c and #it.c > 1 then degrade(b, it.c, if it.t == "camaleao" or it.t == "holo" then 35 else 0)
+	elseif it.h then b.BackgroundColor3 = hex(it.h)
+	else
+		b.BackgroundColor3 = U.BRANCO
+		local g = Instance.new("UIGradient"); g.Rotation = 20
+		g.Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, U.AZUL), ColorSequenceKeypoint.new(0.5, U.AZUL), ColorSequenceKeypoint.new(0.501, U.LARANJA), ColorSequenceKeypoint.new(1, U.LARANJA) }); g.Parent = b
+	end
+end
 function telas.custom(c, pai)
-	local y = math.max(1.2, U.H / 2 - 18.5)
-	local w = 29.5
+	local y = math.max(1, U.H / 2 - 20)
+	local w = 33
 	cabeca(c, pai, y, "Garagem")
 	local s: any = Loja.v.skins[T.editando]
+	local aba = T.aba
 	for i = 1, 2 do
-		local b = U.botao(c, pai, 0.3 + (i - 1) * 8, y + 4, 7.6, 2.3, "Jogador " .. i, "aba", function() T.editando = i; faz("vitrine"); T.abrir("custom") end)
+		local b = U.botao(c, pai, 0.3 + (i - 1) * 8, y + 3.6, 7.6, 2.2, "Jogador " .. i, "aba", function() T.editando = i; T.prova = nil; faz("vitrine"); T.abrir("custom") end)
 		b.marcar(T.editando == i)
 	end
 	local x: number = 0.3
-	for i, a in ABAS do
-		local lw = ({ 5, 4.6, 3.8, 4.4, 5, 5.7 })[i] :: number
-		local b = U.botao(c, pai, x, y + 7, lw, 2.3, a[2], "aba", function() T.aba = a[1]; T.abrir("custom") end, { t = 1 })
-		b.marcar(T.aba == a[1]); if T.aba == a[1] then b.item.prioridade = 2 end
-		x += (lw :: number) + 0.2
+	for _, a in ABAS do
+		local lw = a[3] :: number
+		local b = U.botao(c, pai, x, y + 6.3, lw, 2.3, a[2] :: string, "aba", function() T.aba = a[1] :: string; T.abrir("custom") end, { t = 1 })
+		b.marcar(aba == a[1]); if aba == a[1] then b.item.prioridade = 2 end
+		x += lw + 0.2
 	end
 	c.abas = function(d: number)
 		local n = 1
-		for i, a in ABAS do if a[1] == T.aba then n = i end end
-		T.aba = ABAS[(n - 1 + d) % #ABAS + 1][1]; U.som("clique"); T.abrir("custom")
+		for i, a in ABAS do if a[1] == aba then n = i end end
+		T.aba = ABAS[(n - 1 + d) % #ABAS + 1][1] :: string; U.som("clique"); T.abrir("custom")
 	end
-	local N = T.dados.nomes
-	if not N then return end
-	local nome = U.texto(pai, 0.3, y + 10, w, 2, "", { t = 1.6, c = true, p = 900, i = true })
-	local function dizer() nome.Text = if T.aba == "cockpit" then N.cabines[s.cockpit + 1][2] elseif T.aba == "decal" then N.adesivos[s.decal + 1] else N.cores[s[T.aba] + 1][1] end
+	local function posto(): number return ((T.prova or s) :: any)[aba] end -- o que está no avião agora
+	local nome = U.texto(pai, 0.3, y + 9, w - 10, 2, "", { t = 1.6, c = true, p = 900, i = true, corta = true })
+	local preco = U.texto(pai, w - 10, y + 9, 9.7, 2, "", { t = 1.3, c = true, p = 800, a = "d", cor = U.SOL })
+	local info = U.texto(pai, 0.3, y + 10.9, w - 0.6, 1.3, "", { t = 0.9, cor = U.CINZA, corta = true })
+	local alturaLista = math.min(19.5, U.H - y - 21.3)
+	local by = y + 13 + alturaLista + 0.8
+	local fs, fc = U.quadro(pai, 0, by, w, 2.9), U.quadro(pai, 0, by, w, 2.9)
+	local comprar: U.Botao
+	local function dizer()
+		local v = posto()
+		local it = Itens.de(aba, v)
+		local tem = Loja.tem(aba, v)
+		nome.Text = it.n
+		preco.Text = if not it.p then "Grátis" elseif Loja.itens[Itens.chave(aba, v)] then "Seu" else `{ROBUX} {it.p}`
+		info.Text = if it.d then it.d elseif not it.p then "" elseif aba == "paint" or aba == "tips" or aba == "ring" then "Uma compra só vale para pintura, pontas e anel." elseif aba == "decal" and it.opaca then "Pintura completa, com cores próprias." else "Serve em todos os aviões."
+		U.ver(fs, tem); U.ver(fc, not tem)
+		if not tem then comprar.texto.Text = U.maiusculas(`Comprar por {it.p} Robux`) end
+	end
+	-- embaixo da lista: comprar o que está experimentando, ou os atalhos
+	comprar = U.botao(c, fc, 0.3, 0, 19.5, 2.9, "", "principal", function() faz("comprar", Itens.chave(aba, posto())) end, { t = 1.25 })
+	U.botao(c, fc, 20.3, 0, 12, 2.9, "Voltar ao meu", "normal", function() T.prova = nil; faz("vitrine"); T.abrir("custom") end)
+	U.botao(c, fs, 0.3, 0, 13.5, 2.9, "Surpreenda-me", "normal", function()
+		T.prova = nil
+		for _, k in ABRANGE do
+			local l = {}
+			for i in Itens.LISTAS[k] do if Loja.tem(k, i - 1) and not (k == "turbo" and i == 1) then table.insert(l, i - 1) end end
+			s[k] = l[math.random(#l)]
+		end
+		Loja.mudou(); faz("vitrine"); T.abrir("custom")
+	end, { antes = "dado" })
+	U.botao(c, fs, 14.3, 0, 8, 2.9, "Padrão", "normal", function()
+		T.prova = nil; Loja.v.skins[T.editando] = table.clone(Regras.PADRAO); Loja.mudou(); faz("vitrine"); T.abrir("custom")
+	end)
 	dizer()
-	local col = if T.aba == "cockpit" then 4 elseif T.aba == "decal" then 5 else 6
-	local alt = if T.aba == "cockpit" then 5 elseif T.aba == "decal" then 5.2 else 3.7
-	local total = if T.aba == "cockpit" then 16 elseif T.aba == "decal" then 45 else 18
-	local alturaLista = math.min(17.5, U.H - y - 19)
-	local prim = if T.aba == "turbo" then 1 else 0
+	local ordem = Itens.ordem(aba)
+	if aba == "turbo" then ordem = table.clone(ordem); table.remove(ordem, table.find(ordem, 0)) end -- o turbo 0 é "sem turbo", que não existe na garagem
+	local gr = GRADE[aba] or { 6, 4 }
+	local col, alt = gr[1], gr[2]
 	local cel = (w - 1) / col
-	local r = rolar(c, pai, 0, y + 12.3, w + 0.4, alturaLista, math.ceil((total - prim) / col) * alt + 0.6)
+	local r = rolar(c, pai, 0, y + 12.6, w + 0.4, alturaLista, math.ceil(#ordem / col) * alt + 0.6)
 	local rg = T.rolagem
-	if rg and rg[1] == T.aba then r.CanvasPosition = Vector2.new(0, rg[2]) end
-	local bordas: { [number]: UIStroke } = {}
-	for v = prim, total - 1 do
-		local n = v - prim
-		local b = U.alvo(r, 0.4 + n % col * cel, 0.4 + n // col * alt, cel - 0.5, alt - 0.5)
-		b.BackgroundTransparency = 0; b.BackgroundColor3 = U.TINTA3
+	if rg and rg[1] == aba then r.CanvasPosition = Vector2.new(0, rg[2]) end
+	local bordas: { [number]: () -> () } = {}
+	for i, v in ordem do
+		local n = i - 1
+		local cw, ch = cel - 0.5, alt - 0.5
+		local b = U.alvo(r, 0.4 + n % col * cel, 0.4 + n // col * alt, cw, ch)
+		b.BackgroundTransparency = 0; b.ClipsDescendants = true
 		U.canto(b, UDim.new(0, 2))
 		local st = Instance.new("UIStroke"); st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border; st.Parent = b
-		bordas[v] = st
-		if T.aba == "cockpit" then
-			U.texto(b, 0, 0.5, cel - 0.5, 2, N.cabines[v + 1][1], { t = 1.7, a = "c" })
-			U.texto(b, 0.1, 2.5, cel - 0.7, 1.9, N.cabines[v + 1][2], { t = 0.84, a = "c", quebra = true })
-		elseif T.aba == "decal" then
-			b.BackgroundColor3 = Color3.fromRGB(58, 71, 92)
-			if v == 0 then U.texto(b, 0, 0, cel - 0.5, alt - 0.5, "Sem", { t = 1.1, c = true, a = "c" })
-			elseif T.dados.pinturas then U.recorte(b, (cel - 0.5 - 4.2) / 2, 0.25, 4.2, 4.2, T.dados.pinturas, 64, 8, v) end
-		else
-			local k = N.cores[v + 1][2]
-			if k then b.BackgroundColor3 = Color3.fromRGB(k // 65536, k // 256 % 256, k % 256)
-			else
-				b.BackgroundColor3 = U.BRANCO
-				local g = Instance.new("UIGradient"); g.Rotation = 20
-				g.Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, U.AZUL), ColorSequenceKeypoint.new(0.5, U.AZUL), ColorSequenceKeypoint.new(0.501, U.LARANJA), ColorSequenceKeypoint.new(1, U.LARANJA) }); g.Parent = b
-			end
+		cartao(b, aba, v, cw, ch)
+		local p = Itens.preco(aba, v)
+		if p and not Loja.itens[Itens.chave(aba, v)] then
+			-- etiqueta do preço, no canto
+			local txt = `{ROBUX}{p}`
+			local e = U.quadro(b, cw - 3.1, 0, 3.1, 1.15, U.TINTA, 0.2); e.ZIndex = 3
+			U.texto(e, 0, 0, 2.95, 1.12, txt, { t = 0.86, c = true, p = 800, a = "d", cor = U.SOL })
 		end
 		local dentro = false
 		local function borda()
-			local on = s[T.aba] == v
+			local on = posto() == v
 			st.Color = if dentro then U.PAPEL elseif on then U.SOL else U.BRANCO
 			st.Thickness = if on then 2.1 elseif dentro then 1.7 else 0.45; st.Transparency = if on or dentro then 0 else 0.85
 		end
+		bordas[v] = borda
 		borda()
 		local it = U.item(c, b, function(on) dentro = on; borda() end, function()
-			local velho = s[T.aba]
-			s[T.aba] = v; Loja.mudou(); dizer(); borda()
-			local o = bordas[velho]
-			if o and velho ~= v then o.Color = U.BRANCO; o.Thickness = 0.45; o.Transparency = 0.85 end
-			T.rolagem = { T.aba, r.CanvasPosition.Y }
+			local velho = posto()
+			local tem = Loja.tem(aba, v)
+			-- no controle e no teclado, escolher de novo o que já está no avião abre a compra
+			if velho == v and not tem then if U.porTeclas then faz("comprar", Itens.chave(aba, v)) end; return end
+			if tem then s[aba] = v; Loja.mudou() elseif not T.prova then T.prova = table.clone(s) end
+			local pr: any = T.prova
+			if pr then
+				pr[aba] = v
+				local falta = false
+				for _, k in ABRANGE do if not Loja.tem(k, pr[k]) then falta = true end end
+				if not falta then T.prova = nil end
+			end
+			dizer(); borda()
+			local o = bordas[velho]; if o then o() end
+			T.rolagem = { aba, r.CanvasPosition.Y }
 			faz("vitrine")
 		end)
-		if s[T.aba] == v then it.prioridade = 1 end
+		if posto() == v then it.prioridade = 1 end
 	end
-	local by = y + 12.3 + alturaLista + 0.8
-	U.botao(c, pai, 0.3, by, 13.5, 2.8, "Surpreenda-me", "normal", function()
-		for k, n in Regras.LIMITES do s[k] = math.random(if k == "turbo" then 1 else 0, n - 1) end
-		Loja.mudou(); faz("vitrine"); T.abrir("custom")
-	end, { antes = "dado" })
-	U.botao(c, pai, w - 8.4, by, 8, 2.8, "Padrão", "normal", function()
-		Loja.v.skins[T.editando] = table.clone(Regras.PADRAO); Loja.mudou(); faz("vitrine"); T.abrir("custom")
-	end)
-	U.nota(pai, 0.3, by + 3.4, w, 2.6, "Arraste o avião para girar. Na partida, o losango acima dele mostra o time.")
+	U.nota(pai, 0.3, by + 3.4, w, 2.6, "Arraste o avião para girar. Tudo serve em todos os aviões e é só visual: ninguém joga melhor por comprar.")
+end
+-- comprou: o que estava sendo experimentado passa a ser do avião e fica guardado
+function T.comprou(chave: string)
+	local pr: any, s: any = T.prova, Loja.v.skins[T.editando]
+	if pr then
+		local falta = false
+		for _, k in ABRANGE do
+			if Itens.preco(k, pr[k]) and Itens.chave(k, pr[k]) == chave then s[k] = pr[k] end
+			if not Loja.tem(k, pr[k]) then falta = true end
+		end
+		if not falta then T.prova = nil end
+		Loja.mudou()
+	end
+	if T.atual == "custom" then faz("vitrine"); T.abrir("custom") end
 end
 T.rolagem = nil :: { any }?
 function telas.replays(c, pai)
@@ -383,6 +556,66 @@ function telas.tutorial(c, pai)
 	U.botao(c, pai, x, by, 9, 2.8, "Anterior", "normal", function() vai(-1) end)
 	U.botao(c, pai, x + w - 9, by, 9, 2.8, "Próximo", "principal", function() vai(1) end).item.prioridade = 3
 	for i = 1, #aulas do U.placa(pai, x + w / 2 - #aulas * 0.9 + (i - 1) * 1.8, by + 1.2, 1.4, 0.4, if i == pagina then U.SOL else U.TINTA3) end
+end
+
+-- ---------- party ----------
+function telas.party(c, pai)
+	local w = math.min(66, U.W - 6)
+	local x, y = (U.W - w) / 2 - X, math.max(1, U.H / 2 - 18.5)
+	local m = w / 2 - 1.2
+	cabeca(c, pai, y, "Party")
+	local p = estadoParty
+	local eu, manda = euId(), lidero()
+	local gente = if p then p.gente else { { id = eu, nome = T.nome(), fora = false } }
+	U.titulo(pai, x, y + 4.4, m, `Jogadores · {#gente} de {Fila.PARTY}`)
+	for i = 1, Fila.PARTY do
+		local ly = y + 6 + (i - 1) * 3.7
+		local g = gente[i]
+		local q = U.quadro(pai, x, ly, m, 3.4, U.BRANCO, if g then 0.92 else 0.96)
+		if g then
+			local o = foto(q, 0.3, 0.3, 2.8, g.id); if g.fora then o.ImageTransparency = 0.65 end
+			local lider = p ~= nil and g.id == p.lider
+			local botoes = p ~= nil and manda and g.id ~= eu
+			if lider then U.quadro(q, 0, 0, 0.2, 3.4, U.SOL) end
+			U.texto(q, 3.9, 0.35, m - 4.4 - (if botoes then 11.6 else 0), 1.6, g.nome .. (if g.id == eu then " (você)" else ""), { t = 1.1, p = 700, corta = true })
+			U.texto(q, 3.9, 1.85, m - 5, 1.1, if g.fora then "Caiu, a vaga está guardada" elseif lider then "Líder: escolhe a partida" elseif p then "Na party" else "Convide amigos para começar", { t = 0.86, cor = if lider then U.SOL else U.CINZA })
+			if botoes then
+				U.botao(c, q, m - 11.5, 0.6, 5.6, 2.2, "Líder", "aba", function() faz("party_lider", g.id) end).ligar(not g.fora)
+				U.botao(c, q, m - 5.7, 0.6, 5.3, 2.2, "Tirar", "aba", function() faz("party_expulsar", g.id) end)
+			end
+		else U.texto(q, 1, 0, m - 2, 3.4, "Vaga livre", { t = 1, cor = U.CINZA }) end
+	end
+	local by = y + 28.6
+	if p then U.botao(c, pai, x + 0.3, by, 11, 2.7, "Sair da party", "normal", function() faz("party_sair") end) end
+	U.nota(pai, x + (if p then 12.4 else 0.3), by + 0.1, m - (if p then 12.6 else 0.6), 4, "Com 2 jogadores: duplas e trios. Com 3: só trios. De 4 a 6: partida privada.")
+	-- direita: convidar e entrar
+	local d = x + w / 2 + 1.2
+	U.titulo(pai, d, y + 4.4, m, "Convidar")
+	U.botao(c, pai, d + 0.3, y + 6, 17, 2.8, "Chamar amigos", "principal", function() faz("party_amigos") end).item.prioridade = 3
+	if p then
+		U.texto(pai, d + 18.2, y + 5.7, m - 18.2, 1.2, "Código da party", { t = 0.86, cor = U.CINZA })
+		U.texto(pai, d + 18.2, y + 6.8, m - 18.2, 2.2, p.cod, { t = 1.9, c = true, p = 800, cor = U.SOL })
+	end
+	U.titulo(pai, d, y + 10, m, "Jogando agora")
+	local l = T.dados.gente
+	local na = {}
+	for _, g in gente do na[g.id] = true end
+	local r = rolar(c, pai, d, y + 11.6, m + 0.3, 11.4, math.max(1, #l) * 3)
+	if #l == 0 then U.nota(r, 0.3, 0.5, m - 1, 3, "Nenhum amigo no Aero Vôlei agora. Use Chamar amigos para mandar o convite pelo Roblox.") end
+	for i, g in l do
+		local q = U.quadro(r, 0, (i - 1) * 3, m - 0.4, 2.8, U.BRANCO, 0.94)
+		foto(q, 0.25, 0.2, 2.4, g.id)
+		U.texto(q, 3.3, 0.2, m - 13.6, 1.4, g.nome, { t = 1, p = 700, corta = true })
+		U.texto(q, 3.3, 1.45, m - 13.6, 1.1, if g.perto then "Neste servidor" else "Amigo, em outro servidor", { t = 0.8, cor = U.CINZA })
+		local b = U.botao(c, q, m - 9.6, 0.3, 8.8, 2.2, if na[g.id] then "Na party" else "Convidar", "aba", function() faz("party_convidar", g.id) end)
+		b.ligar(not na[g.id] and #gente < Fila.PARTY)
+	end
+	U.titulo(pai, d, y + 24.2, m, "Entrar numa party")
+	local campo: TextBox
+	local function entra() mostrarErro(""); faz("party_entrar", campo.Text) end
+	campo = U.campo(c, pai, d + 0.3, y + 25.7, 12, "Código", 6, entra)
+	U.botao(c, pai, d + 13, y + 25.7, 8, 2.9, "Entrar", "normal", entra)
+	erro = U.texto(pai, d + 0.3, y + 29, m, 1.6, "", { t = 1, cor = Color3.fromRGB(255, 185, 159) })
 end
 
 -- ---------- opções ----------
@@ -567,16 +800,18 @@ function T.abrir(id: string)
 	local de = T.atual
 	limpar()
 	T.atual = id
+	if id ~= "custom" and T.prova then T.prova = nil; faz("vitrine") end
+	if id == "party" and de ~= id then faz("party_lista") end
 	if id == "" then return end
 	local f = U.quadro(U.raiz, 0, 0, U.W, U.H); f.ZIndex = 10
 	local c = U.camada(f)
 	camada = c
-	if id == "tutorial" or id == "options" then U.quadro(f, 0, 0, U.W, U.H, Color3.fromRGB(7, 11, 18), 0.12) else sombraLado(f) end
+	if id == "tutorial" or id == "options" or id == "party" then U.quadro(f, 0, 0, U.W, U.H, Color3.fromRGB(7, 11, 18), 0.12) else sombraLado(f) end
 	local ch = U.quadro(f, 0, 0, U.W, U.H); cantos = ch
 	local pai = U.quadro(f, X, 0, U.W - X, U.H)
 	telas[id](c, pai)
-	if id ~= "tutorial" and id ~= "options" then
-		perfil()
+	if id ~= "tutorial" and id ~= "options" and id ~= "party" then
+		perfil(); faixa()
 		if Som.agora and U.W > 60 then
 			local m = U.quadro(ch, U.W - 19, U.H - 6.2, 17, 3.6, U.TINTA, 0.15)
 			local a = U.texto(m, 0.9, 0.35, 12.5, 1.3, "", { t = 0.95, p = 700, corta = true })
@@ -698,7 +933,8 @@ function T.fim(e: any)
 	end
 	y += 1
 	local bs: { { any } } = {}
-	if e.tipo ~= "sala" or e.dono then table.insert(bs, { if e.mm then "Procurar nova partida" elseif e.tipo == "sala" then "Revanche" else "Jogar de novo", if e.mm then 16.5 else 11.5, "principal", function() faz("denovo") end }) end
+	local so = e.mm and not lidero() -- quem procura partida é o líder da party
+	if (e.tipo ~= "sala" or e.dono) and not so then table.insert(bs, { if e.mm then "Procurar nova partida" elseif e.tipo == "sala" then "Revanche" else "Jogar de novo", if e.mm then 16.5 else 11.5, "principal", function() faz("denovo") end }) end
 	table.insert(bs, { if e.tipo == "sala" then "Voltar à sala" else "Menu principal", 12, "normal", function() faz("sair_fim") end })
 	table.insert(bs, { "Ver replay", 9.5, "normal", function() faz("ver") end })
 	table.insert(bs, { "Guardar replay", 12, "normal", function() faz("guardar") end })
@@ -706,7 +942,7 @@ function T.fim(e: any)
 	for _, b in bs do total = total + (b[2] :: number) + 0.8 end
 	local bx: number = U.W / 2 - total / 2
 	for i, b in bs do U.botao(c, f, bx, y, b[2], 2.9, b[1], b[3], b[4]).item.prioridade = -i; bx = bx + (b[2] :: number) + 0.8 end
-	local nota = if e.tipo == "sala" and not e.dono then "O dono da sala pode pedir revanche." else e.wo or ""
+	local nota = if e.tipo == "sala" and not e.dono then "O dono da sala pode pedir revanche." elseif so then "O líder da party procura a próxima partida." else e.wo or ""
 	U.texto(f, 0, y + 3.5, U.W, 1.5, nota, { t = 0.95, a = "c", cor = U.CINZA })
 	U.primeiro()
 	Som.tocar(if ganhou then "vitoria" else "derrota")

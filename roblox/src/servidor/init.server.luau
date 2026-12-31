@@ -160,13 +160,13 @@ local function sairDaFilaJuntos(s: Pessoa)
 end
 Party.porId = porId
 Party.avisar = avisar :: any
-Party.largarFila = function(p) for _, x in Party.presentes(p) do sairDaFila(x) end; p.espera = nil end
+Party.largarFila = function(p: Party.Party) for _, x in Party.presentes(p) do sairDaFila(x) end; p.espera = nil end
 -- quem espera neste servidor, em grupos: cada party é um grupo
 local function esperando(size: number): ({ { Pessoa } }, number)
 	local l: { { Pessoa } }, dono: { [any]: { Pessoa } }, n = {}, {}, 0
 	local todos: { Pessoa } = {}
 	for _, s in pessoas do if s.fila == size and not s.indo then table.insert(todos, s) end end
-	table.sort(todos, function(a, b) return if a.naFila == b.naFila then a.id < b.id else a.naFila < b.naFila end)
+	table.sort(todos, function(a: Pessoa, b: Pessoa): boolean return if a.naFila == b.naFila then a.id < b.id else a.naFila < b.naFila end)
 	for _, s in todos do
 		local p = Party.de(s.id)
 		n += 1
@@ -209,7 +209,7 @@ task.spawn(function()
 								local quem: { Player } = {}
 								local p = Party.de(gr[1].id)
 								for _, s in gr do if s.fila == size and not s.partida and s.player.Parent then s.indo = relogio(); table.insert(quem, s.player); avisar(s, "aviso", "Achei gente em outro servidor. Indo para lá…") end end
-								if not Nuvem.levar(quem, vai, { fila = size, party = if p then p.cod else nil }) then for _, s in gr do s.indo = nil end end
+								if not Nuvem.levar(quem, vai, { fila = size, party = if p then p.cod else nil }) then for _, s in gr do s.indo = nil end elseif p then p.viaja = relogio() + 20 end
 							end
 						end)
 					elseif n == 0 and anuncia[size] then
@@ -264,6 +264,7 @@ local function turma(s: Pessoa): { Pessoa }?
 		-- já viu o resultado: volta ao menu junto com o líder
 		if x.partida and x.partida.acabou then x.partida:saiu(x.id, nil, relogio()); x.partida = nil; if x ~= s then avisar(x, "menu", nil) end end
 		if x.partida or x.solo then avisar(s, "erro", x.nome .. " ainda está jogando."); return nil end
+		if x ~= s and x.sala then sairDaSala(x); avisar(x, "menu", nil) end -- ficou para trás na sala antiga: vai com o líder
 		if x.volta then avisar(s, "erro", x.nome .. " tem uma partida em andamento."); return nil end
 		if not livre(x) then avisar(s, "erro", x.nome .. " está ocupado."); return nil end
 	end
@@ -283,7 +284,7 @@ local function entrarNaSala(s: Pessoa, cod: string, viagem: boolean?)
 	local p = Party.de(s.id)
 	local quem: { Player } = {}
 	for _, x in l do if x.player.Parent then table.insert(quem, x.player) end end
-	if onde and not viagem and Nuvem.levar(quem, onde, { sala = cod, party = if p then p.cod else nil }) then for _, x in l do avisar(x, "aviso", "Indo para a sala…") end; return end
+	if onde and not viagem and Nuvem.levar(quem, onde, { sala = cod, party = if p then p.cod else nil }) then if p then p.viaja = relogio() + 20 end; for _, x in l do avisar(x, "aviso", "Indo para a sala…") end; return end
 	avisar(s, "erro", "Sala não encontrada.")
 end
 
@@ -320,8 +321,8 @@ local function sairDaPartida(s: Pessoa)
 end
 local function procurar(s: Pessoa, size: number)
 	local l = turma(s)
-	if not l then return end
-	if not Fila.cabe(#l, size) then avisar(s, "erro", `A party tem {#l} jogadores e não cabe no {size}v{size}.`); return end
+	if not l then avisar(s, "fila", nil); return end
+	if not Fila.cabe(#l, size) then avisar(s, "fila", nil); avisar(s, "erro", `A party tem {#l} jogadores e não cabe no {size}v{size}.`); return end
 	local agora = relogio()
 	for _, x in l do x.fila = size; x.naFila = agora; if x ~= s then avisar(x, "fila", { size = size, n = #l, falta = 0 }) end end
 end
@@ -519,6 +520,7 @@ task.spawn(function()
 		task.wait(60)
 		for _, s in pessoas do task.spawn(guardarPrefs, s) end
 		for cod in salas do task.spawn(Nuvem.anunciarSala, cod) end
+		Party.renovar()
 	end
 end)
 game:BindToClose(function()

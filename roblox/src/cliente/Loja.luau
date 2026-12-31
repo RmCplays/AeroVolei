@@ -2,6 +2,7 @@
 -- Preferências do jogador: avião, controles, som e vídeo. Ficam na conta dele, pelo servidor.
 local Comum = game:GetService("ReplicatedStorage").Comum
 local Regras = require(Comum.Regras)
+local Itens = require(Comum.Itens)
 local L = {}
 L.TECLAS = {
 	{ up = "W", down = "S", left = "A", right = "D", boost = "Space", brake = "LeftShift", dash = "E", cam = "V", placar = "Tab" },
@@ -24,6 +25,13 @@ L.v = {
 	verfps = false, viu = false,
 	solo = { map = "random", size = 2, diff = 1, target = 7, touchRule = true, vs = "vs" },
 }
+-- itens comprados. O servidor confere tudo de novo: isto aqui só decide o que a garagem mostra
+L.itens = {} :: { [string]: boolean }
+L.dono = false -- o dono do jogo pode usar tudo
+local function possui(chave: string): boolean return L.dono or L.itens[chave] == true end
+function L.tem(k: string, v: number): boolean return Itens.preco(k, v) == nil or possui(Itens.chave(k, v)) end
+-- a pintura do jogador sem nada que ele não tenha
+function L.pintura(i: number): Regras.Pintura return Itens.soMeus(L.v.skins[i], Regras.PADRAO, possui) end
 local enviar: (any) -> () = function() end
 local marcado = false
 function L.mudou()

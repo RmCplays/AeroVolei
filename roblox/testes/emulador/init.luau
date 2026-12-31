@@ -74,7 +74,7 @@ local EXTRA: { [string]: { [string]: any } } = {
 	GuiService = { AutoSelectGuiEnabled = true, GuiNavigationEnabled = true, TouchControlsEnabled = true, MenuIsOpen = false },
 	Players = { LocalPlayer = NADA, CharacterAutoLoads = true }, ParticleEmitter = { ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward, Shape = Enum.ParticleEmitterShape.Box, ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume },
 	Player = { UserId = 0, DisplayName = "" }, Terrain = { WaterColor = RB.Color3.new(), WaterTransparency = 0, WaterReflectance = 0, WaterWaveSize = 0, WaterWaveSpeed = 0 },
-	DataModel = { JobId = "", PrivateServerId = "", PlaceId = 0, PlaceVersion = 0, GameId = 0 }, Workspace = { CurrentCamera = NADA, Terrain = NADA }, ScrollingFrame = { AbsoluteCanvasSize = Vector2.zero, AbsoluteWindowSize = Vector2.zero }, UIStroke = {}, Lighting = { ClockTime = 14, GeographicLatitude = 41, OutdoorAmbient = RB.Color3.new(0.5, 0.5, 0.5) },
+	DataModel = { JobId = "", PrivateServerId = "", PlaceId = 0, PlaceVersion = 0, GameId = 0, CreatorId = 0 }, ExperienceInviteOptions = { LaunchData = "" }, MarketplaceService = { ProcessReceipt = NADA }, Workspace = { CurrentCamera = NADA, Terrain = NADA }, ScrollingFrame = { AbsoluteCanvasSize = Vector2.zero, AbsoluteWindowSize = Vector2.zero }, UIStroke = {}, Lighting = { ClockTime = 14, GeographicLatitude = 41, OutdoorAmbient = RB.Color3.new(0.5, 0.5, 0.5) },
 }
 local EVENTOS = {}
 for _, k in { "MouseEnter", "MouseLeave", "Activated", "InputBegan", "InputChanged", "InputEnded", "FocusLost", "Focused", "Ended", "OnClientEvent", "OnServerEvent", "PlayerAdded", "PlayerRemoving", "Heartbeat", "RenderStepped",
@@ -298,6 +298,8 @@ for _, p in fs.readDir("dados") do
 	dados[p] = {}
 	for _, f in fs.readDir("dados/" .. p) do local n = tonumber(string.match(f, "^p(%d+)")); if n then dados[p][n] = string.match(fs.readFile("dados/" .. p .. "/" .. f), '^return "(.*)"%s*$') or error("dados " .. p) end end
 end
+-- troca um arquivo do jogo antes de abrir o servidor
+function E.trocar(arquivo: string, texto: string) fontes[RAIZ .. arquivo] = luau.compile(texto) end
 local function monta(pai: any, caminho: string, nome: string)
 	-- igual ao Rojo: pasta com init vira o próprio script
 	local tem = {}
@@ -358,6 +360,14 @@ local function lado(ehServidor: boolean, jogador: any?): any
 		end }
 	end }
 	D[servico("TeleportService")].m = { TeleportAsync = function(_, id, l, op) table.insert(E.viagens, { id = id, quem = l, servidor = op.ServerInstanceId, dados = D[op].dados }) end }
+	-- recados entre servidores: chegam a todos
+	D[servico("MessagingService")].m = {
+		PublishAsync = function(_, t, v) tarefas.wait(0.05); for _, o in E.ouvintes do if o[1] == t then local d = guarda(v); tarefas.delay(0.1, function() o[2]({ Data = d, Sent = E.agora }) end) end end end,
+		SubscribeAsync = function(_, t, f) tarefas.wait(0.05); table.insert(E.ouvintes, { t, f }); return { Disconnect = function() end } end,
+	}
+	-- loja: E.compras guarda as janelas de compra abertas
+	D[servico("MarketplaceService")].m = { PromptProductPurchase = function(_, j, id) table.insert(E.compras, { j = j, id = id, L = L }) end }
+	D[servico("SocialService")].m = { CanSendGameInviteAsync = function() tarefas.wait(); return true end, PromptGameInvite = function(_, _, o) L.convite = o.LaunchData end }
 	D[servico("GuiService")].m = { GetGuiInset = function() return Vector2.new(0, 0), Vector2.zero end }
 	L.entrada = { pads = {}, estado = {}, delta = Vector2.zero, botoes = {} }
 	D[servico("UserInputService")].m = {
@@ -420,6 +430,9 @@ end
 
 -- ---------- o mundo: um servidor e vários jogadores ----------
 E.viagens = {}
+E.amigos = {} :: { [string]: boolean } -- "1-2" = true
+E.ouvintes = {} :: { any }
+E.compras = {} :: { any }
 export type Mundo = any
 function E.servidor(jobId: string?): Mundo
 	local S = lado(true)
@@ -454,10 +467,12 @@ function E.servidor(jobId: string?): Mundo
 	function S.entrar(id: number, nome: string, op: any?): any
 		op = op or {}
 		local jS = novo("Player"); jS.Name = nome; jS.UserId = id; jS.DisplayName = nome
-		D[jS].m = { GetJoinData = function() return { TeleportData = op.ida } end }
+		D[jS].m = { GetJoinData = function() return { TeleportData = op.ida, LaunchData = op.convite } end, IsFriendsWithAsync = function(_, o) tarefas.wait(); return E.amigos[id .. "-" .. o] == true end }
 		local jC = novo("Player"); jC.Name = nome; jC.UserId = id; jC.DisplayName = nome
+		D[jC].m = { GetFriendsOnlineAsync = function() tarefas.wait(0.1); return op.amigos or {} end }
 		local C = lado(false, jC)
 		local pg = novo("PlayerGui"); pg.Name = "PlayerGui"; porPai(pg, jC)
+		D[C.servico("Players")].m.GetPlayers = function() return S.servico("Players"):GetPlayers() end
 		C.vivo = true; C.jogador = jS; C.tela = op.tela or Vector2.new(1920, 1080); S.clientes[jS] = C
 		C.dm.Workspace.CurrentCamera.ViewportSize = C.tela
 		C.servico("Workspace").ChildAdded:Connect(function() end)
@@ -504,18 +519,20 @@ function E.servidor(jobId: string?): Mundo
 		function C.modulo(n: string) return C.modulos[M.FindFirstChild(cs, n)][1] end
 		function C.comum(n: string) return C.modulos[C.servico("ReplicatedStorage").Comum[n]][1] end
 		-- acha um botão visível pelo texto e clica
-		function C.achar(texto: string): any
+		function C.achar(texto: string, botao: boolean?): any
 			for _, o in M.GetDescendants(C.gui) do
 				if D[o].c == "TextLabel" and o.Text == texto then
 					local x, vis = o, true
 					while x and D[x].c ~= "ScreenGui" do if eh(D[x].c, "GuiObject") and not x.Visible then vis = false end; x = D[x].pai end
-					if vis then return o end
+					x = o
+					while botao and x and D[x].c ~= "TextButton" do x = D[x].pai end
+					if vis and x then return o end
 				end
 			end
 			return nil
 		end
 		function C.clicar(texto: string)
-			local o = C.achar(texto)
+			local o = C.achar(texto, true)
 			if not o then error(`não achei "{texto}" na tela de {nome}`, 2) end
 			local b = o
 			while b and D[b].c ~= "TextButton" do b = D[b].pai end
