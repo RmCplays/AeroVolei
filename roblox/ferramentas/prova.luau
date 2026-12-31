@@ -83,10 +83,15 @@ prova("telas", function()
 end)
 for _, x in { "play", "private", "bot", "online", "replays", "tutorial", "options", "custom" } do prova("tela " .. x, function() Telas.abrir(x); return #U.tela:GetDescendants() .. " peças" end) end
 for _, a in { "tips", "ring", "turbo", "cockpit", "decal" } do prova("garagem " .. a, function() Telas.aba = a; Telas.abrir("custom") end) end
+prova("sala, pausa e fila", function()
+	Telas.sala({ cod = "ABCDE", lista = { { nome = "Piloto", team = 0, id = 1 } }, dono = true, jogando = false }); Telas.abrir("lobby"); Telas.sala(nil)
+	Telas.abrir("home"); Telas.fila({ size = 1, n = 1, falta = 0 }); Telas.fila(nil)
+	Telas.abrir(""); Telas.pausa(true); Telas.pausa(false)
+end)
 prova("letras", function()
 	local TS = game:GetService("TextService")
 	local p = Instance.new("GetTextBoundsParams")
-	p.Text = "PARTIDA PRIVADA"; p.Font = Font.new("rbxasset://fonts/families/RobotoCondensed.json", Enum.FontWeight.ExtraBold, Enum.FontStyle.Italic); p.Size = 46; p.Width = 9999
+	p.Text = "PARTIDA PRIVADA"; p.Font = Font.new("rbxasset://fonts/families/RobotoCondensed.json", Enum.FontWeight.ExtraBold, Enum.FontStyle.Italic); p.Size = 46 * 1.17; p.Width = 9999
 	local b = TS:GetTextBoundsAsync(p)
 	return `46 px dá {b.X} x {b.Y}; conta do jogo: {math.round(U.largura(p.Text, 46))}`
 end)

@@ -10,7 +10,7 @@ local A = {}
 local pasta: Folder = nil :: any
 local arq, gente, fora = Instance.new("Folder"), Instance.new("Folder"), Instance.new("Folder")
 local torcida: { { any } } = {}
-local textos: { { any } } = {}
+local textos: { any } = {}
 local grade: { BasePart } = {}
 local brilho: { { any } } = {} -- malha hexagonal que acende: peça, eixo, lugar da parede, brilho atual e imagens
 local festa, onda = 0, { t = 9, p = Vector3.zero }
@@ -63,9 +63,9 @@ local function placas()
 		t.RichText = true; t.BackgroundTransparency = 1; t.TextXAlignment = Enum.TextXAlignment.Left
 		t.FontFace = Font.fromEnum(Enum.Font.GothamBlack); t.TextSize = 22; t.TextColor3 = Color3.fromRGB(234, 242, 255)
 		local frase = 'AERO VÔLEI   <font color="#58a6ff">◆</font>   <font color="#ff9a4a">3 TOQUES</font>   <font color="#58a6ff">◆</font>   <font color="#ffd45a">CORTADA!</font>   <font color="#58a6ff">◆</font>   '
-		t.Size = UDim2.new(0, w * 16 + 1400, 1, 0); t.Text = string.rep(frase, math.ceil((w * 16 + 1400) / 460))
+		t.Size = UDim2.new(0, w * 16 + 1400, 1, 0); local vezes = math.ceil((w * 16 + 1400) / 380); t.Text = string.rep(frase, vezes)
 		t.Parent = g; g.Parent = p
-		table.insert(textos, { t, 0 })
+		table.insert(textos, { t, 0, vezes })
 	end
 end
 
@@ -156,7 +156,9 @@ function A.animar(dt: number, t: number, bola: Vector3, leve: boolean)
 	festa = math.max(0, festa - dt * 0.35)
 	onda.t += dt
 	for _, x in textos do
-		x[2] = (x[2] + dt * 60) % 460
+		-- a frase se repete: anda até uma repetição e volta, sem dar para notar
+		local passo = x[1].TextBounds.X / x[3]
+		x[2] = (x[2] + dt * 60) % (if passo > 300 and passo < 700 then passo else 460)
 		x[1].Position = UDim2.fromOffset(-x[2], 0)
 	end
 	if gente.Parent == workspace then

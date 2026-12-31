@@ -114,7 +114,8 @@ Jogo: https://www.roblox.com/games/88038019697280 (privado por enquanto; número
 - `src/comum`: física, regras, bots, partida, fila, formato dos pacotes de rede. `sim` compara a física com a do navegador (`sim-ref`). `src/servidor`: partidas, fila, salas, pontos (DataStore), servidores (MemoryStore). `src/cliente`: tela, câmera, controles, som; `init.client.luau` junta tudo.
 - O servidor decide a partida; o aparelho só adianta o próprio avião e a bola (`Sim.prever`). Mudou o formato em `Estado.luau`? Trocar `R.PROTOCOLO`.
 - **Sons:** o Roblox aceita 10 áudios por mês (100 com conta verificada). `ferramentas/sons.mjs` junta as músicas em blocos de 7 minutos e envia o que couber; o resto vai nas publicações seguintes. `sons.json` guarda o que já foi: não apagar.
-- Diferenças para o navegador: sem tela dividida (dois no mesmo aparelho usam uma câmera aberta), replay por código em vez de arquivo, nome da conta em vez de apelido, 1 minuto para voltar no 1v1 (entrar no Roblox demora), resolução e tela cheia no menu do Roblox, letras Roboto Condensed, e também roda no celular com botões na tela.
+- Diferenças para o navegador: sem tela dividida (dois no mesmo aparelho usam uma câmera aberta), replay por código em vez de arquivo, nome de exibição da conta, sem escolher nome (pedido em 31/12/2026), 1 minuto para voltar no 1v1 (entrar no Roblox demora), resolução e tela cheia no menu do Roblox, letras Roboto Condensed, e também roda no celular com botões na tela.
+- O Roblox corta letra acima de `TextSize` 100 e conta a altura da linha: por isso um rem vale 10 por dentro (`U.R`), as letras usam `U.LETRA` e um `UIScale` amplia tudo.
 - MeshPart com imagem transparente mostra a cor da peça por trás: para transparência usar `SurfaceGui`.
 
 ## Ainda não verificado

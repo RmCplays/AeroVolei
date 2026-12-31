@@ -60,7 +60,7 @@ local function interface(raiz: any): { any }
 				if f.BackgroundTransparency < 1 then e.fundo = hex(f.BackgroundColor3); e.fa = 1 - f.BackgroundTransparency end
 				for _, c in D[f].f do
 					if c.ClassName == "UICorner" then e.canto = c.CornerRadius.Scale * math.min(w, h) + c.CornerRadius.Offset * s end
-					if c.ClassName == "UIStroke" then e.traco = { hex(c.Color), c.Thickness, 1 - c.Transparency } end
+					if c.ClassName == "UIStroke" then e.traco = { hex(c.Color), c.Thickness * s, 1 - c.Transparency } end
 					if c.ClassName == "UIGradient" then local g = { rot = c.Rotation, a = {}, c = {} }
 						for _, k in c.Transparency.Keypoints do table.insert(g.a, { k.Time, 1 - k.Value }) end
 						for _, k in c.Color.Keypoints do table.insert(g.c, { k.Time, hex(k.Value) }) end
@@ -74,7 +74,7 @@ local function interface(raiz: any): { any }
 					local dica = c == "TextBox" and t == ""
 					if dica then t = f.PlaceholderText end
 					if t ~= "" and f.TextTransparency < 1 then
-						e.texto = { t = t, px = f.TextSize * s, cor = hex(if dica then f.PlaceholderColor3 else f.TextColor3), a = 1 - f.TextTransparency, lado = f.TextXAlignment.Name, alto = f.TextYAlignment.Name, quebra = f.TextWrapped, corta = f.TextTruncate.Name ~= "None",
+						e.texto = { t = t, px = math.min(100, f.TextSize) * s / 1.17, cor = hex(if dica then f.PlaceholderColor3 else f.TextColor3), a = 1 - f.TextTransparency, lado = f.TextXAlignment.Name, alto = f.TextYAlignment.Name, quebra = f.TextWrapped, corta = f.TextTruncate.Name ~= "None",
 							fam = if string.find(f.FontFace.Family, "Condensed") then "RC" else "R", peso = f.FontFace.Weight.Value, it = f.FontFace.Style.Name == "Italic", rico = f.RichText }
 					end
 				elseif c == "ImageLabel" and f.ImageTransparency < 1 then

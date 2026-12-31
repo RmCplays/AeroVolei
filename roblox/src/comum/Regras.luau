@@ -2,7 +2,7 @@
 -- Números e listas usados pelo servidor e pelo cliente.
 export type Pintura = { paint: number, tips: number, ring: number, turbo: number, cockpit: number, decal: number }
 local R = {}
-R.VERSAO = "0.1.0"
+R.VERSAO = "0.1.1"
 R.PROTOCOLO = 1 -- troque quando o formato das mensagens mudar: servidores com números diferentes não se misturam na fila
 R.PASSO = 1 / 60 -- tempo de cada passo da física
 

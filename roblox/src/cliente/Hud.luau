@@ -8,7 +8,7 @@ local Regras = require(Comum.Regras)
 local U = require(script.Parent.UI)
 local Loja = require(script.Parent.Loja)
 local Controles = require(script.Parent.Controles)
-local R = 24
+local R, LETRA = U.R, U.LETRA
 local H = {}
 local base: Frame, topo: Frame = nil :: any, nil :: any
 local solto: Frame -- por cima de tudo: avisos, cortina, abertura
@@ -124,7 +124,7 @@ function H.montar()
 	feito = U.texto(base, 0, 5.3, U.W, 2, "", { t = 1.7, c = true, p = 900, i = true, a = "c", cor = U.SOL, m = true }); U.sombra(feito, 0.3); feito.TextTransparency = 1
 	medidores[1] = medidor(false); medidores[2] = medidor(true)
 	mira = U.quadro(base, 0, 0, 1.8, 1.8); mira.AnchorPoint = Vector2.new(0.5, 0.5); U.canto(mira, UDim.new(0.5, 0))
-	local s = Instance.new("UIStroke"); s.Color = U.PAPEL; s.Thickness = 3; s.Parent = mira
+	local s = Instance.new("UIStroke"); s.Color = U.PAPEL; s.Thickness = 1.25; s.Parent = mira
 	nariz = U.quadro(base, 0, 0, 0.5, 0.5, U.SOL); nariz.AnchorPoint = Vector2.new(0.5, 0.5); U.canto(nariz, UDim.new(0.5, 0))
 	mira.Visible = false; nariz.Visible = false
 	dicas = U.quadro(base, 0, U.H - 4, U.W, 2.4)
@@ -313,7 +313,7 @@ function H.quadro(c: Cena)
 	if c.menu then U.ver(base, false); return end
 	U.ver(base, true)
 	for t = 0, 1 do
-		if U.txt(pontos[t], g.score[t + 1]) and g.score[t + 1] > 0 then pontos[t].TextSize = 5 * R; anima(pontos[t], 0.45, { TextSize = 3 * R }) end
+		if U.txt(pontos[t], g.score[t + 1]) and g.score[t + 1] > 0 then pontos[t].TextSize = 5 * LETRA; anima(pontos[t], 0.45, { TextSize = 3 * LETRA }) end
 		local n = if g.cfg.touchRule and g.state == "play" and g.side == t then g.touches else -1
 		if toques[t][2] ~= n then
 			toques[t][2] = n
@@ -331,8 +331,8 @@ function H.quadro(c: Cena)
 	local vendo = not c.replay and #c.meus > 0 and Controles.verPlacar()
 	if vendo or c.queda then b = ""; s = ""; f = nil end
 	if U.txt(grande, b) and b ~= "" then
-		grande.TextSize = (if f then 6.4 else 10) * R
-		if not f then anima(grande, 0.26, { TextSize = 7.6 * R }) else anima(grande, 0.2, { TextSize = 5.2 * R }) end
+		grande.TextSize = (if f then 6.4 else 8.5) * LETRA
+		if not f then anima(grande, 0.26, { TextSize = 7.6 * LETRA }) else anima(grande, 0.2, { TextSize = 5.2 * LETRA }) end
 	end
 	U.ver(faixa.o, f ~= nil)
 	if f then faixa.cor(U.TIMES[f]) end

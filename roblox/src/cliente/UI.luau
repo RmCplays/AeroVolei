@@ -1,10 +1,14 @@
 --!strict
 -- Peças da interface: placas inclinadas, textos, botões, listas, barras e a navegação por teclado e controle.
 -- Tudo é medido em "rem" (24 pixels numa tela 1080p) e cresce junto com a tela.
+-- Por dentro um rem vale só 10, e o UIScale amplia: o Roblox não aceita letra maior que 100.
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local U = {}
-local R = 24
+local R = 10
+U.R = R
+local LETRA = R * 1.17 -- o tamanho no Roblox conta a altura da linha, não a da letra
+U.LETRA = LETRA
 U.TINTA, U.TINTA2, U.TINTA3 = Color3.fromRGB(10, 15, 24), Color3.fromRGB(20, 28, 42), Color3.fromRGB(32, 43, 61)
 U.PAPEL, U.CINZA, U.SOL = Color3.fromRGB(243, 239, 228), Color3.fromRGB(165, 176, 193), Color3.fromRGB(242, 193, 75)
 U.AZUL, U.LARANJA, U.RUIM = Color3.fromRGB(61, 132, 201), Color3.fromRGB(220, 122, 52), Color3.fromRGB(224, 112, 95)
@@ -41,7 +45,7 @@ end
 export type Estilo = { t: number?, cor: Color3?, c: boolean?, p: number?, i: boolean?, a: string?, v: string?, quebra: boolean?, m: boolean?, corta: boolean?, rico: boolean? }
 local LADO = { e = Enum.TextXAlignment.Left, c = Enum.TextXAlignment.Center, d = Enum.TextXAlignment.Right } :: { [string]: Enum.TextXAlignment }
 local function vestir(l: any, e: Estilo)
-	l.TextSize = (e.t or 1) * R
+	l.TextSize = (e.t or 1) * LETRA
 	l.TextColor3 = e.cor or U.PAPEL
 	l.FontFace = Font.new(if e.c then COND else TEXTO, PESOS[e.p or (if e.c then 700 else 500)], if e.i then Enum.FontStyle.Italic else Enum.FontStyle.Normal)
 	l.TextXAlignment = LADO[e.a or "e"]
@@ -70,7 +74,7 @@ end
 function U.ver(o: any, on: boolean) if o.Visible ~= on then o.Visible = on end end
 function U.sombra(l: GuiObject, t: number?)
 	local s = Instance.new("UIStroke")
-	s.Color = U.PRETO; s.Transparency = t or 0.55; s.Thickness = 2; s.Parent = l
+	s.Color = U.PRETO; s.Transparency = t or 0.55; s.Thickness = 0.85; s.Parent = l
 end
 function U.canto(o: GuiObject, r: UDim) local c = Instance.new("UICorner"); c.CornerRadius = r; c.Parent = o end
 
@@ -368,7 +372,7 @@ end
 function U.tecla(pai: Instance, x: number, y: number, s: string, t: number): number
 	local w = math.max(t * 1.6, U.largura(s, t) + t * 0.9)
 	local f = U.quadro(pai, x, y, w, t * 1.5, U.PAPEL)
-	U.canto(f, UDim.new(0, 5))
+	U.canto(f, UDim.new(0, 2))
 	U.texto(f, 0, 0, w, t * 1.45, s, { t = t, c = true, cor = U.TINTA, a = "c" })
 	return w
 end

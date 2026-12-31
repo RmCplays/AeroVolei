@@ -66,7 +66,7 @@ end
 local NADA = {}
 -- o que a lista do Lune não conhece ou não sabe o valor inicial
 local EXTRA: { [string]: { [string]: any } } = {
-	GuiObject = { AbsolutePosition = Vector2.zero, AbsoluteSize = Vector2.zero },
+	TextLabel = { TextBounds = Vector2.zero }, GuiObject = { AbsolutePosition = Vector2.zero, AbsoluteSize = Vector2.zero },
 	ImageLabel = { ImageContent = NADA, Image = "" }, MeshPart = { TextureContent = NADA, DoubleSided = false }, BasePart = { LocalTransparencyModifier = 0, Transparency = 0 },
 	Sound = { IsPlaying = false, IsLoaded = true, TimePosition = 0, TimeLength = 0, PlaybackRegionsEnabled = false, PlaybackRegion = NADA, LoopRegion = NADA }, Attachment = { WorldPosition = Vector3.zero },
 	Camera = { ViewportSize = Vector2.new(1920, 1080) }, ScreenGui = { ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets, AbsoluteSize = Vector2.zero, AbsolutePosition = Vector2.zero }, SurfaceGui = {}, RemoteFunction = { OnServerInvoke = NADA }, TeleportOptions = { ServerInstanceId = "" },

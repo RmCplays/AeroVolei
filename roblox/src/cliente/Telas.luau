@@ -10,7 +10,7 @@ local Loja = require(script.Parent.Loja)
 local Video = require(script.Parent.Video)
 local Som = require(script.Parent.Som)
 local Controles = require(script.Parent.Controles)
-local R = 24
+local R = U.R
 local T = {}
 -- o que os botões fazem de verdade; init.client preenche
 T.acoes = {} :: { [string]: (...any) -> ...any }
@@ -48,7 +48,7 @@ end
 local function rolar(c: U.Camada, pai: Instance, x: number, y: number, w: number, h: number, dentro: number): ScrollingFrame
 	local s = Instance.new("ScrollingFrame")
 	s.BackgroundTransparency = 1; s.BorderSizePixel = 0; s.Position = UDim2.fromOffset(x * R, y * R); s.Size = UDim2.fromOffset(w * R, h * R)
-	s.CanvasSize = UDim2.fromOffset(0, dentro * R); s.ScrollBarThickness = if dentro > h then 8 else 0; s.ScrollBarImageColor3 = U.CINZA; s.ScrollingDirection = Enum.ScrollingDirection.Y
+	s.CanvasSize = UDim2.fromOffset(0, dentro * R); s.ScrollBarThickness = if dentro > h then 4 else 0; s.ScrollBarImageColor3 = U.CINZA; s.ScrollingDirection = Enum.ScrollingDirection.Y
 	s.Selectable = false; s.Parent = pai
 	c.rola = s
 	return s
@@ -66,6 +66,7 @@ local function mostrarErro(s: string) if erro then erro.Text = s end end
 T.erro = mostrarErro
 
 -- ---------- cantos do menu: perfil, música, versão, dicas, fila e volta ----------
+function T.nome(): string local p = game:GetService("Players").LocalPlayer; return if p then p.DisplayName else "Piloto" end
 local function perfil()
 	local c = cantos
 	if not c then return end
@@ -76,7 +77,7 @@ local function perfil()
 	local d = Regras.divisao(mmr)
 	local cor = (function() local n = Regras.DIVISOES[d][3]; return Color3.fromRGB(n // 65536, n // 256 % 256, n % 256) end)()
 	if T.dados.emblemas then U.recorte(f, 0.9, 0.8, 4.6, 4.6, T.dados.emblemas, 96, 6, d - 1) end
-	U.texto(f, 6.5, 0.6, 16, 1.9, game:GetService("Players").LocalPlayer.DisplayName, { t = 1.4, c = true, corta = true })
+	U.texto(f, 6.5, 0.6, 16, 1.9, T.nome(), { t = 1.4, c = true, corta = true })
 	U.texto(f, 6.5, 2.7, 8, 1.6, Regras.DIVISOES[d][2], { t = 1.35, c = true, p = 900, i = true, cor = cor, m = true })
 	U.texto(f, 12, 2.8, 10.4, 1.5, if p then `{p.mmr} pts · {p.w} V · {p.l} D` else "pontos indisponíveis", { t = 0.88, cor = U.CINZA, a = "d" })
 	U.placa(f, 6.5, 4.8, 15.9, 0.36, U.TINTA3); U.placa(f, 6.5, 4.8, math.max(0.02, 15.9 * Regras.avanco(mmr)), 0.36, U.SOL)
@@ -286,7 +287,7 @@ function telas.custom(c, pai)
 		local n = v - prim
 		local b = U.alvo(r, 0.4 + n % col * cel, 0.4 + n // col * alt, cel - 0.5, alt - 0.5)
 		b.BackgroundTransparency = 0; b.BackgroundColor3 = U.TINTA3
-		U.canto(b, UDim.new(0, 5))
+		U.canto(b, UDim.new(0, 2))
 		local st = Instance.new("UIStroke"); st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border; st.Parent = b
 		bordas[v] = st
 		if T.aba == "cockpit" then
@@ -309,14 +310,14 @@ function telas.custom(c, pai)
 		local function borda()
 			local on = s[T.aba] == v
 			st.Color = if dentro then U.PAPEL elseif on then U.SOL else U.BRANCO
-			st.Thickness = if on then 5 elseif dentro then 4 else 1; st.Transparency = if on or dentro then 0 else 0.85
+			st.Thickness = if on then 2.1 elseif dentro then 1.7 else 0.45; st.Transparency = if on or dentro then 0 else 0.85
 		end
 		borda()
 		local it = U.item(c, b, function(on) dentro = on; borda() end, function()
 			local velho = s[T.aba]
 			s[T.aba] = v; Loja.mudou(); dizer(); borda()
 			local o = bordas[velho]
-			if o and velho ~= v then o.Color = U.BRANCO; o.Thickness = 1; o.Transparency = 0.85 end
+			if o and velho ~= v then o.Color = U.BRANCO; o.Thickness = 0.45; o.Transparency = 0.85 end
 			T.rolagem = { T.aba, r.CanvasPosition.Y }
 			faz("vitrine")
 		end)
@@ -537,7 +538,8 @@ function telas.lobby(c, pai)
 	U.texto(f, 1.2, 0.5, 24, 1.3, "Envie este código aos amigos", { t = 0.9, cor = U.CINZA })
 	U.texto(f, 1.2, 1.8, 26, 3.4, string.gsub(s.cod, "(.)", "%1 "), { t = 3.3, c = true, p = 800, cor = U.SOL })
 	local ly = { [0] = y + 10.4, [1] = y + 10.4 }
-	local eu = game:GetService("Players").LocalPlayer.UserId
+	local jogador = game:GetService("Players").LocalPlayer
+	local eu = if jogador then jogador.UserId else 0
 	for _, p in s.lista do
 		local x = p.team * (w / 2 + 0.2)
 		local q = U.quadro(pai, x, ly[p.team], w / 2 - 0.2, 3, U.TIMES[p.team], 0.68); U.quadro(q, 0, 0, 0.25, 3, U.TIMES[p.team])
