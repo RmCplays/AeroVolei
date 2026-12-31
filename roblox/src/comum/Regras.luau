@@ -3,7 +3,7 @@
 local Catalogo = require("./Catalogo")
 export type Pintura = { paint: number, tips: number, ring: number, turbo: number, cockpit: number, decal: number, plane: number }
 local R = {}
-R.VERSAO = "0.2.1"
+R.VERSAO = "0.2.2"
 R.PROTOCOLO = 2 -- troque quando o formato das mensagens mudar: servidores com números diferentes não se misturam na fila
 R.PASSO = 1 / 60 -- tempo de cada passo da física
 

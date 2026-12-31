@@ -36,9 +36,9 @@ if (o === 'enviar') {
   let novos = 0, mudou = 0;
   try {
     // o que já existe no Roblox: se uma publicação anterior parou no meio, reaproveita pelo nome em vez de duplicar
-    const la = new Map(); let pagina = '';
-    do { const r = await pedir(`${base}/creator?pageSize=50${pagina && '&pageToken=' + encodeURIComponent(pagina)}`); for (const p of r.developerProducts || []) la.set(p.name, p); pagina = r.nextPageToken || ''; await dorme(150); } while (pagina);
-    const porId = new Map([...la.values()].map(p => [p.productId, p]));
+    const la = new Map(), porId = new Map();
+    const ler = async () => { let pagina = ''; do { const r = await pedir(`${base}/creator?pageSize=50${pagina && '&pageToken=' + encodeURIComponent(pagina)}`); for (const p of r.developerProducts || []) { la.set(p.name, p); porId.set(p.productId, p); } pagina = r.nextPageToken || ''; await dorme(150); } while (pagina); };
+    await ler();
     for (const i of itens) {
       const meu = produtos[i.chave], la_ = (meu && porId.get(meu.id)) || la.get(i.nome);
       if (!la_) {
@@ -51,6 +51,9 @@ if (o === 'enviar') {
         produtos[i.chave] = { id: la_.productId, preco: i.preco };
       }
     }
+    // nome que o filtro do Roblox recusa vira ####: a compra funciona, mas quem compra não lê o que é. Trocar o nome em modelos/
+    if (novos + mudou) { await dorme(3000); await ler(); }
+    for (const i of itens) if (/#{3}/.test(porId.get(produtos[i.chave].id)?.name)) console.log(`::warning::Loja: o Roblox censurou o nome de ${i.chave}, "${i.nome}"`);
     console.log(`loja: ${itens.length} itens, ${novos} criados agora, ${mudou} acertados`);
   } catch (e) { console.log(`::warning::Loja: ${e.message}. Criados agora: ${novos}. O que faltou vai na próxima publicação.`); }
   gravar();
