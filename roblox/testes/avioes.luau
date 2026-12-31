@@ -44,6 +44,9 @@ return function(ok)
 		a.destruir()
 	end
 	ok(entrou == 0, "nada atravessa a cúpula do piloto em nenhum avião")
+	local Mal = A.modulo("Malhas")
+	for i = 1, math.min(5, #Mal.tortas) do print("   " .. Mal.tortas[i]) end
+	ok(#Mal.tortas == 0 and Mal.montadas > 100, `{Mal.montadas} peças do tamanho certo, nenhuma sai esticada`)
 	ok(ruins == 0, `{n} combinações de avião, piloto, pintura, cor e turbo montadas`)
 	ok(#E.erros == 0 and #E.avisos == 0, "nenhum erro ao montar")
 end

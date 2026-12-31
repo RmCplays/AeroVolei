@@ -126,6 +126,8 @@ Jogo: https://www.roblox.com/games/88038019697280 (privado por enquanto; número
 - **Cores:** material Neon multiplica a cor por uns 4 (laranja vira amarelo): toda cor que brilha passa por `Malhas.neon`. A força da luz em `Mapa.luz` foi acertada por imagens do jogo de verdade; o emulador sai mais escuro que o Roblox.
 - **Céu:** `ferramentas/ceu.mjs` desenha o céu de cada mapa com as contas do navegador e o Actions envia as imagens (números em `ceus.json`, não apagar). Mudou `luz` em `maps.js` ou o céu em `grafica.js`? Acertar lá também. Mapas de noite usam o sol escondido, porque a lua do Roblox não ilumina.
 - **ESC e Start** sempre abrem o menu do Roblox, não dá para bloquear. Eles só congelam a partida; o menu do jogo é na tecla P ou no clique da alavanca direita (pedido em 31/12/2026).
+- **Malhas esticadas:** o Roblox joga fora ponto que nenhum triângulo usa e mede a caixa de novo, então um ponto solto estica a peça toda (foi o defeito do Magnata, Albatroz e Flecha). `Pacote.usados` (`ferramentas/pagina.js`) limpa isso; o teste `avioes` e a prova conferem o tamanho de cada peça.
+- **Conferir avião com adesivo:** dentro de `roblox/`, `node testes/avioes.mjs saida.png 1-16 40-52 frente,costas` desenha direto dos arquivos do jogo; `node testes/avioes.mjs conferir` conta buracos (pontos em que se vê o avesso; o normal é menos de 60). Peça nova de avião precisa ter as pontas fechadas (`fechar` em `modelos/avioes.js`).
 - MeshPart com imagem transparente mostra a cor da peça por trás: para transparência usar `SurfaceGui`.
 
 ## Ainda não verificado

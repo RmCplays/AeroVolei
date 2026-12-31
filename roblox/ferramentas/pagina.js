@@ -21,14 +21,9 @@ const v3 = new THREE.Vector3(), n3 = new THREE.Matrix3();
 class Pacote {
   constructor() { this.orig = []; this.partes = []; this.tam = 0; this.h = { malhas: [], objetos: [], imagens: {} }; this.vistos = new Map(); }
   bloco(ta) { const b = new Uint8Array(ta.buffer, ta.byteOffset, ta.byteLength), o = this.tam; this.partes.push([o, b.slice()]); this.tam += b.length; return o; }
-  /** g: { p, n, c, a, uv, i } em listas simples */
-  malha(g, chave) {
-    if (chave && this.vistos.has(chave)) return this.vistos.get(chave);
-    const nv = g.p.length / 3, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
-    for (let i = 0; i < g.p.length; i++) { lo[i % 3] = Math.min(lo[i % 3], g.p[i]); hi[i % 3] = Math.max(hi[i % 3], g.p[i]); }
-    const tam = lo.map((v, k) => Math.max(1e-3, hi[k] - v)), pos = new Uint16Array(nv * 3), nor = new Int8Array(nv * 3), cor = new Uint8Array(nv * 3);
-    for (let i = 0; i < nv * 3; i++) { pos[i] = Math.round((g.p[i] - lo[i % 3]) / tam[i % 3] * 65535); nor[i] = Math.round(Math.max(-1, Math.min(1, g.n[i])) * 127); cor[i] = g.c ? lin(g.c[i]) : 255; }
-    // triângulos sem área ou repetidos fariam o Roblox recusar a malha
+  /** só o que vai aparecer: triângulos sem área ou repetidos fariam o Roblox recusar a malha, e pontos sem triângulo ele joga fora,
+      mas contariam na medida da caixa e a peça sairia esticada */
+  usados(g) {
     const idx = [], ja = new Set(), q = k => [g.p[k * 3], g.p[k * 3 + 1], g.p[k * 3 + 2]];
     for (let t = 0; t < g.i.length; t += 3) {
       const [a, b, c] = [g.i[t], g.i[t + 1], g.i[t + 2]]; if (a === b || b === c || a === c) continue;
@@ -36,11 +31,23 @@ class Pacote {
       if (Math.hypot(u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]) < 1e-9) continue;
       const k = [a, b, c].sort((x, y) => x - y).join(); if (ja.has(k)) continue; ja.add(k); idx.push(a, b, c);
     }
+    const at = new Map(), o = { p: [], n: [], c: g.c ? [] : null, uv: g.uv ? [] : null, i: [] };
+    for (const v of [...new Set(idx)].sort((x, y) => x - y)) { at.set(v, o.p.length / 3); for (const k of ['p', 'n', 'c']) if (g[k]) o[k].push(g[k][v * 3], g[k][v * 3 + 1], g[k][v * 3 + 2]); if (g.uv) o.uv.push(g.uv[v * 2], g.uv[v * 2 + 1]); }
+    o.i = idx.map(v => at.get(v)); return o;
+  }
+  /** g: { p, n, c, a, uv, i } em listas simples */
+  malha(g, chave) {
+    if (chave && this.vistos.has(chave)) return this.vistos.get(chave);
+    const inteira = g; g = this.usados(g); const nv = g.p.length / 3, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+    for (let i = 0; i < g.p.length; i++) { lo[i % 3] = Math.min(lo[i % 3], g.p[i]); hi[i % 3] = Math.max(hi[i % 3], g.p[i]); }
+    const tam = lo.map((v, k) => Math.max(1e-3, hi[k] - v)), pos = new Uint16Array(nv * 3), nor = new Int8Array(nv * 3), cor = new Uint8Array(nv * 3);
+    for (let i = 0; i < nv * 3; i++) { pos[i] = Math.round((g.p[i] - lo[i % 3]) / tam[i % 3] * 65535); nor[i] = Math.round(Math.max(-1, Math.min(1, g.n[i])) * 127); cor[i] = g.c ? lin(g.c[i]) : 255; }
+    const idx = g.i;
     if (idx.length > 59000) throw new Error('malha grande demais: ' + idx.length / 3);
     const m = { v: nv, t: idx.length / 3, o: lo, s: tam, p: this.bloco(pos), n: this.bloco(nor), c: g.c ? this.bloco(cor) : undefined, i: this.bloco(new Uint16Array(idx)) };
     if (nv > 60000) throw new Error('vértices demais');
     if (g.uv) m.u = this.bloco(new Float32Array(g.uv));
-    this.h.malhas.push(m); const id = this.h.malhas.length - 1; this.orig[id] = g; if (chave) this.vistos.set(chave, id); return id;
+    this.h.malhas.push(m); const id = this.h.malhas.length - 1; this.orig[id] = inteira; if (chave) this.vistos.set(chave, id); return id;
   }
   objeto(o) { if (o.k === 'luz' || o.k === 'lava') for (const [m, cor] of this.porCor(o.m, o.k === 'lava' ? 56 : 20)) this.h.objetos.push({ ...o, m, cor }); else this.h.objetos.push(o); }
   /** o material que brilha do Roblox tem uma cor por peça: separa a malha em uma por cor */
@@ -281,9 +288,12 @@ function pintada(partes, tubo) {
   for (const q of partes) {
     const o = ler(q.geo, q.m), id = o.i, mapa = new Map();
     // a costura de baixo da fuselagem vai de -π a π; o ângulo de cada vértice veio com a forma
-    const vert = (k, carta) => { const c = k + carta; if (!mapa.has(c)) { mapa.set(c, out.p.length / 3); const [x, y, z] = [0, 1, 2].map(j => o.p[k * 3 + j]); out.p.push(x, y, z); out.n.push(...[0, 1, 2].map(j => o.n[k * 3 + j])); out.uv.push(...(carta === 't' ? uvTopo(x, z) : carta === 'l' ? uvLado(z, y) : uvTubo(q.ang[k], z))); } return mapa.get(c); };
+    const vert = (k, carta) => { const c = k + carta; if (!mapa.has(c)) { mapa.set(c, out.p.length / 3); const [x, y, z] = [0, 1, 2].map(j => o.p[k * 3 + j]); out.p.push(x, y, z); out.n.push(...[0, 1, 2].map(j => o.n[k * 3 + j])); out.uv.push(...(carta === 't' ? uvTopo(x, z)  : carta === 'l' ? uvLado(z, y) : carta === 'c' ? uvTopo(q.topo[k * 2], q.topo[k * 2 + 1]) : carta === 'n' ? uvTopo(q.nariz.topo[k * 2], q.nariz.topo[k * 2 + 1]) : uvTubo(q.ang[k], z))); } return mapa.get(c); };
+    // na fuselagem a vista é escolhida por faixa inteira, do nariz à cauda: a emenda sai reta, sem dentes
+    const faixa = []; if (q.ang) for (let t = 0; t < id.length; t += 3) { const [a, b, c] = [0, 1, 2].map(j => new THREE.Vector3(...[0, 1, 2].map(i => o.p[id[t + j] * 3 + i]))); e.subVectors(b, a).cross(g.subVectors(c, a)); const f = Math.floor(t / 6) % q.nv; faixa[f] = (faixa[f] || 0) + Math.abs(e.x) - Math.abs(e.y); }
     for (let t = 0; t < id.length; t += 3) {
-      const k = [id[t], id[t + 1], id[t + 2]]; let carta = q.carta; if (tubo && q.ang) carta = 'b';
+      const k = [id[t], id[t + 1], id[t + 2]]; let carta = q.topo ? 'c' : q.carta;
+      if (q.ang) carta = !tubo ? (faixa[Math.floor(t / 6) % q.nv] > 0 ? 'l' : 't') : q.nariz && k.every(v => o.p[v * 3 + 2] >= q.nariz.z) ? 'n' : 'b';
       if (!carta) { // área projetada: escolhe a vista em que o triângulo aparece maior
         const [a, b, c] = k.map(v => new THREE.Vector3(o.p[v * 3], o.p[v * 3 + 1], o.p[v * 3 + 2])); e.subVectors(b, a).cross(g.subVectors(c, a)); carta = Math.abs(e.x) > Math.abs(e.y) ? 'l' : 't';
       }

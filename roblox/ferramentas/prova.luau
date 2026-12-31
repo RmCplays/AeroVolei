@@ -109,6 +109,10 @@ for _, id in Regras.MAPAS do
 		return `{n} peças, sol {math.round(sol * 100)}% no lugar, {foto}`
 	end)
 end
+prova("tamanho das peças", function()
+	assert(#Malhas.tortas == 0, `{#Malhas.tortas} esticadas: ` .. table.concat(Malhas.tortas, "; ", 1, math.min(8, #Malhas.tortas)))
+	return `{Malhas.montadas} peças medidas pelo Roblox, todas certas`
+end)
 local U, Telas, Hud
 prova("telas", function()
 	U = require(C.UI); Hud = require(C.Hud); Telas = require(C.Telas)

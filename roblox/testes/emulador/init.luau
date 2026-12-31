@@ -278,8 +278,8 @@ local Assets = {
 		if #m.t > 20000 or #m.v > 60000 then error(`malha grande demais: {#m.t}`) end
 		if #m.t == 0 then error("malha vazia") end
 		E.contas.malhas += 1; E.contas.triangulos += #m.t
-		local a, b = m.v[1], m.v[1]
-		for _, p in m.v do a = a:Min(p); b = b:Max(p) end
+		local a, b = nil, nil -- como no Roblox, ponto que nenhum triângulo usa não conta na medida
+		for _, t in m.t do for k = 1, 3 do local p = m.v[t[k]]; a = if a then a:Min(p) else p; b = if b then b:Max(p) else p end end
 		local p = novo("MeshPart"); D[p].malha = { m = compactar(m), a = a, b = b }; p.Size = b - a
 		return p
 	end,

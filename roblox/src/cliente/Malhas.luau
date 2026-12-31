@@ -11,6 +11,8 @@ local M = {}
 M.K = 2 -- tamanho de uma unidade do jogo em studs
 M.fatia = 0.008 -- quanto trabalho cabe em cada quadro; a tela de abertura e a cortina aumentam
 M.falhou = nil :: string? -- motivo, se o Roblox não deixar criar malhas
+M.montadas = 0
+M.tortas = {} :: { string } -- peças que o Roblox mediu diferente do que o arquivo diz: sairiam esticadas (os testes e a prova conferem)
 export type Dados = Pacote.Pacote
 export type Opcoes = { uv: boolean?, dupla: boolean? }
 
@@ -174,6 +176,9 @@ function M.montar(p: Dados, i: number): Molde?
 		end
 		local peca = molde(em)
 		if not peca then return nil end
+		M.montadas += 1
+		local dif = peca.Size - Vector3.new(sx, sy, sz)
+		if math.max(math.abs(dif.X), math.abs(dif.Y), math.abs(dif.Z)) > 0.06 then table.insert(M.tortas, `malha {i}: {peca.Size} em vez de {Vector3.new(sx, sy, sz)}`) end
 		return { peca = peca, centro = Vector3.new(m.o[1] + m.s[1] / 2, m.o[2] + m.s[2] / 2, m.o[3] + m.s[3] / 2) * K, tamanho = Vector3.new(sx, sy, sz) }
 	end)
 end

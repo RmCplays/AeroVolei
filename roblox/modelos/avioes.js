@@ -11,19 +11,32 @@ const bico = (z, d, rx, ry, cy, dc = 0, pot = 2) => [0.35, 0.62, 0.82, 0.94, 1].
 const cauda = (z, d, rx, ry, cy, dc = 0, pot = 2) => bico(z, -d, rx, ry, cy, dc, pot).reverse();
 
 export class Modelo {
-  constructor() { this.partes = []; this.helices = []; this.jatos = []; this.luzes = []; this.linhas = { corpo: [], asas: [] }; this.rastros = [2.5, 0.1, 0]; this.alto = 2.4; this.cab = { dy: 0, z: 0.24 }; }
-  /** tipo: corpo, pontas, filete, anel, metal, escuro ou luz. o: { p: posição, r: giro, e: escala, cor, carta: 't'|'l' } */
+  constructor() { this.partes = []; this.tampas = []; this.helices = []; this.jatos = []; this.luzes = []; this.linhas = { corpo: [], asas: [] }; this.rastros = [2.5, 0.1, 0]; this.alto = 2.4; this.cab = { dy: 0, z: 0.24 }; }
+  /** tipo: corpo, pontas, filete, anel, metal, escuro ou luz. o: { p: posição, r: giro, e: escala, cor, carta: 't'|'l', topo: ponto da pintura de cima, [x, z], para cada vértice } */
   por(tipo, geo, o = {}) {
     const m = new THREE.Matrix4().compose(V(...(o.p ?? [0, 0, 0])), new THREE.Quaternion().setFromEuler(new THREE.Euler(...(o.r ?? [0, 0, 0]), o.ordem ?? 'XYZ')), V(...(o.e ?? [1, 1, 1])));
-    this.partes.push({ tipo, geo, m, cor: o.cor, carta: o.carta, ang: geo.userData.ang }); return this;
+    this.partes.push({ tipo, geo, m, cor: o.cor, carta: o.carta, topo: o.topo, ang: geo.userData.ang, nv: geo.userData.nv, nariz: geo.userData.nariz }); return this;
   }
-  /** fuselagem por perfis [z, meia largura, meia altura, centro y]; quad deixa a seção mais quadrada */
-  casco(tipo, perfil, { x = 0, y = 0, a0 = -PI, a1 = PI, cresce = 0, quad = 1, sub = 4, nv = 34, cor, z0 = -9, z1 = 9, vinco = 0 } = {}) {
+  /** fuselagem por perfis [z, meia largura, meia altura, centro y]; quad deixa a seção mais quadrada. Ponta que fica aberta é fechada no fim (fechar).
+      nariz: a partir deste z (onde há um anel) as pinturas contínuas são coladas de frente, sem esticar no bico */
+  casco(tipo, perfil, { x = 0, y = 0, a0 = -PI, a1 = PI, cresce = 0, quad = 1, sub = 4, nv = 34, cor, z0 = -9, z1 = 9, vinco = 0, nariz } = {}) {
     const at = j => perfil[clamp(j, 0, perfil.length - 1)], ler = q => { const i = Math.min(perfil.length - 2, Math.floor(q)), t = q - i, k = n => cr(at(i - 1)[n], at(i)[n], at(i + 1)[n], at(i + 2)[n], t); return [at(i)[0] + (at(i + 1)[0] - at(i)[0]) * t, Math.max(0.004, k(1)), Math.max(0.004, k(2)), k(3)]; };
     const qs = []; for (let i = 0; i <= (perfil.length - 1) * sub; i++) { const q = i / sub, z = ler(q)[0]; if (z >= z0 - 1e-6 && z <= z1 + 1e-6) qs.push(q); }
     const nu = qs.length - 1, sup = (s, p) => Math.sign(s) * Math.abs(s) ** p;
     const g = surface(nu, nv, (u, v) => { const [z, rx, ry, cy] = ler(qs[Math.round(u * nu)]), a = a0 + (a1 - a0) * v, c = Math.cos(a), s = Math.sin(a), baixo = c < 0 ? 1 + vinco * (1 - Math.abs(s)) : 1; return [x + sup(s, quad) * (rx + cresce), y + cy + sup(c, quad) * (ry + cresce) * baixo, z]; });
     if (tipo === 'corpo' || tipo === 'pontas') g.userData.ang = Float32Array.from({ length: (nu + 1) * (nv + 1) }, (_, k) => a0 + (a1 - a0) * (k % (nv + 1)) / nv);
+    if (g.userData.ang) g.userData.nv = nv;
+    if (nariz !== undefined && g.userData.ang) {
+      const n = nv + 1, topo = new Float32Array((nu + 1) * n * 2), P = qs.map(ler); let rho = P[nu][1];
+      for (let i = nu; i >= 0; i--) { if (i < nu) rho += Math.hypot(P[i + 1][0] - P[i][0], (P[i + 1][1] + P[i + 1][2] - P[i][1] - P[i][2]) / 2); for (let j = 0; j < n; j++) { const a = a0 + (a1 - a0) * j / nv; topo.set([Math.sin(a) * rho, 1.1 + Math.cos(a) * rho], (i * n + j) * 2); } }
+      g.userData.nariz = { z: nariz, topo };
+    }
+    if (a1 - a0 > 6.28) for (const [i, d] of [[0, -1], [nu, 1]]) {
+      const [z, rx, ry, cy] = ler(qs[i]); if (rx < 0.02 || ry < 0.015) continue;
+      const p = g.attributes.position, pos = [x, y + cy, z - d * 0.03], idx = [], b = i * (nv + 1); for (let j = 0; j <= nv; j++) pos.push(p.getX(b + j), p.getY(b + j), z - d * 0.03); for (let j = 1; j <= nv; j++) idx.push(0, ...(d > 0 ? [j + 1, j] : [j, j + 1]));
+      const t = new THREE.BufferGeometry(); t.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); t.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, k) => (k % 3 === 2 ? d : 0)), 3)); t.setIndex(idx);
+      this.tampas.push([x, y + cy, z, d, tipo, t, { cor, topo: Float32Array.from({ length: pos.length / 3 * 2 }, (_, k) => { const v = k >> 1; return k & 1 ? clamp(z, -2, 2) + pos[v * 3 + 1] - y - cy : pos[v * 3]; }) }]);
+    }
     this.por(tipo, g, { cor }); if (tipo === 'corpo') this.linhas.corpo.push({ x, y, ler, n: perfil.length - 1 });
     return z => { let q = 0; for (let i = 0; i < perfil.length - 1; i++) if (z >= perfil[i][0]) q = i + clamp((z - perfil[i][0]) / (perfil[i + 1][0] - perfil[i][0]), 0, 0.9999); return ler(q); };
   }
@@ -31,17 +44,26 @@ export class Modelo {
   asa(o, { corte = 0.74, lados = [1, -1], filete = true, x = 0, z = 0, cor = 'corpo', linhas = true } = {}) {
     const f = wingShape({ thick: 0.085, dihedral: 0, fillet: 0.3, taper: 0.6, ...o });
     for (const l of lados) {
-      const p = { p: [x, 0, z] };
+      const p = { p: [x, 0, z], carta: 't' };
       this.por(cor, wingGeo(f, 0, corte, l), p); if (corte < 1) { this.por('pontas', wingGeo(f, corte, 1, l), p); if (filete) this.por('filete', wingGeo(f, corte - 0.03, corte + 0.004, l), { p: [x, 0.006, z] }); }
     }
     if (linhas) this.linhas.asas.push({ f, x, z }); return this;
   }
-  /** leme: a asa em pé. tomba: inclina para fora (para lemes duplos); baixo: aponta para baixo */
-  leme(o, { x = 0, y = 0, z = 0, tomba = 0, baixo = false, corte = 0.7, carta } = {}) {
+  /** leme: a asa em pé. tomba: inclina para fora (para lemes duplos); baixo: aponta para baixo; dobra: ponta de asa virada para cima, com a pintura da asa */
+  leme(o, { x = 0, y = 0, z = 0, tomba = 0, baixo = false, corte = 0.7, dobra } = {}) {
     const f = wingShape({ y: 0, thick: 0.08, dihedral: 0, fillet: 0.35, taper: 0.5, ...o }), r = [0, 0, (baixo ? -PI / 2 : PI / 2) - tomba];
-    this.por('corpo', wingGeo(f, 0, corte, 1), { p: [x, y, z], r, carta }); if (corte < 1) this.por('pontas', wingGeo(f, corte, 1, 1), { p: [x, y, z], r, carta });
+    const q = g => ({ p: [x, y, z], r, ...(dobra ? { topo: this.abrir(g, l => Math.sign(x) * (Math.abs(x) - l), z) } : { carta: 'l' }) });
+    if (corte > 0) { const g = wingGeo(f, 0, corte, 1); this.por('corpo', g, q(g)); } if (corte < 1) { const g = wingGeo(f, corte, 1, 1); this.por('pontas', g, q(g)); }
+    { const g = surface(12, 1, (i, j) => { const w = f(0), u = Math.min(0.999, i); return [w.x, w.y + (j ? -1 : 1) * w.t * 0.5 * Math.sin(Math.PI * Math.sqrt(u)), w.lead - w.c * i]; }); this.por(corte > 0 ? 'corpo' : 'pontas', g, q(g)); } // fecha a raiz, que pode aparecer por baixo
     return this;
   }
+  /** tampa as pontas abertas, menos as que já têm um fundo escuro por dentro (bocas de motor e bocais) */
+  fechar() {
+    const p = new THREE.Vector3(), fundos = this.partes.filter(q => q.tipo === 'escuro').map(q => { q.geo.computeBoundingBox(); return q.geo.boundingBox.getCenter(p.clone()).applyMatrix4(q.m); });
+    for (const [x, y, z, d, ...q] of this.tampas) if (!fundos.some(f => Math.hypot(f.x - x, f.y - y) < 0.12 && (f.z - z) * d < -0.016 && Math.abs(f.z - z) < 0.35)) this.por(...q); return this;
+  }
+  /** pintura de uma asa em pé: a mesma da asa deitada, com x na posição dada por fx(distância da raiz) */
+  abrir(g, fx, z = 0) { const p = g.attributes.position; return Float32Array.from({ length: p.count * 2 }, (_, k) => (k & 1 ? p.getZ(k >> 1) + z : fx(p.getX(k >> 1)))); }
   /** cabine: fundo escuro e borda assentados em h(x, z), a altura da superfície */
   cabine(z, h) {
     const p = (u, a, l) => { const x = Math.sin(a) * 0.43 * u, q = z + Math.cos(a) * 0.44 * u; return [x, h(x, q) + l, q]; };
@@ -92,7 +114,7 @@ export const AVIOES = [
   }],
   ['Barão', 'Triplano da Primeira Guerra, três asas e muita pose', 300, m => {
     const f = m.casco('corpo', [...cauda(-1.8, 0.34, 0.1, 0.15, 0.14), [-1.8, 0.1, 0.15, 0.14], [-1.1, 0.33, 0.35, 0.08], [-0.4, 0.52, 0.52, 0.04], [0.3, 0.56, 0.56, 0], [1.05, 0.57, 0.57, 0]], { quad: 0.82 });
-    m.casco('pontas', [[1.0, 0.6, 0.6, 0], [1.3, 0.62, 0.62, 0], [1.52, 0.56, 0.56, 0], [1.6, 0.46, 0.46, 0]]); m.aro('anel', [0, 0, 1.6], 0.44, 0.045); m.por('escuro', new THREE.CircleGeometry(0.46, 32), { p: [0, 0, 1.5], cor: ESC }); m.radial(1.5, 0.44);
+    m.casco('pontas', [[1.0, 0.6, 0.6, 0], [1.3, 0.62, 0.62, 0], [1.52, 0.56, 0.56, 0], [1.6, 0.46, 0.46, 0]]); m.aro('anel', [0, 0, 1.6], 0.44, 0.045); m.por('escuro', new THREE.CircleGeometry(0.56, 32), { p: [0, 0, 1.5], cor: ESC }); m.radial(1.5, 0.44);
     m.asa({ root: 0, span: 2.3, chord: 0.82, taper: 0.95, sweep: { z: 1.2, back: 0.02 }, y: 1.2, fillet: 0 }, { corte: 0.78 }); m.asa({ root: 0.35, span: 1.75, chord: 0.78, taper: 0.95, sweep: { z: 1.04, back: 0.02 }, y: 0.36, fillet: 0.2 }, { corte: 0.78 }); m.asa({ root: 0.35, span: 1.55, chord: 0.78, taper: 0.95, sweep: { z: 0.88, back: 0.02 }, y: -0.42, fillet: 0.2 }, { corte: 0.78 });
     for (const s of [-1, 1]) { m.por('anel', new THREE.CapsuleGeometry(0.05, 1.55, 4, 10), { p: [s * 1.5, 0.4, 0.68], r: [0.1, 0, 0], e: [0.5, 1, 1.9] }); m.tubo([[s * 0.42, 0.42, 0.95], [s * 0.4, 1.2, 0.98]], 0.026, 'anel'); m.tubo([[s * 0.42, 0.42, 0.6], [s * 0.4, 1.2, 0.62]], 0.026, 'anel'); m.por('metal', new THREE.CylinderGeometry(0.035, 0.035, 0.7, 10), { p: [s * 0.16, 0.6, 0.72], r: [PI / 2, 0, 0], cor: 0x3a404c }); }
     m.asa({ root: 0.1, span: 0.95, chord: 0.8, taper: 0.5, sweep: { z: -1.15, back: 0.45 }, y: 0.18 }, { corte: 0.62, filete: false }); m.leme({ root: 0.05, span: 0.98, chord: 0.72, taper: 0.8, sweep: { z: -1.5, back: 0.16 } }, { corte: 0.62 });
@@ -112,24 +134,24 @@ export const AVIOES = [
     m.cabine(1.02, topoDe(f)).jato(0, 0.42, -2.42).navegacao(2.5, 1.12, 0.1).farol(0.36, 0.08, 1.98);
   }],
   ['Albatroz', 'Planador de asas enormes e linhas de pássaro', 300, m => {
-    const f = m.casco('corpo', [...cauda(-2.2, 0.28, 0.08, 0.09, 0.2), [-2.2, 0.08, 0.09, 0.2], [-1.6, 0.13, 0.14, 0.18], [-0.95, 0.26, 0.27, 0.12], [-0.3, 0.48, 0.47, 0.05], [0.4, 0.57, 0.54, 0.02], [1.1, 0.5, 0.47, 0], [1.7, 0.33, 0.31, -0.04], ...bico(1.7, 0.72, 0.33, 0.31, -0.04, -0.06, 1.2)]);
+    const f = m.casco('corpo', [...cauda(-2.2, 0.28, 0.08, 0.09, 0.2), [-2.2, 0.08, 0.09, 0.2], [-1.6, 0.13, 0.14, 0.18], [-0.95, 0.26, 0.27, 0.12], [-0.3, 0.48, 0.47, 0.05], [0.4, 0.57, 0.54, 0.02], [1.1, 0.5, 0.47, 0], [1.7, 0.33, 0.31, -0.04], ...bico(1.7, 0.72, 0.33, 0.31, -0.04, -0.06, 1.2)], { nariz: 1.69 });
     m.asa({ root: 0.3, span: 2.36, chord: 0.86, taper: 0.42, sweep: { z: 0.62, back: 0.12 }, y: 0.2, dihedral: 0.34, thick: 0.1, fillet: 0.22 }, { corte: 0.78 });
-    for (const s of [-1, 1]) m.leme({ root: 0, span: 0.4, chord: 0.3, taper: 0.45, sweep: { z: 0.42, back: 0.2 }, fillet: 0 }, { x: s * 2.58, y: 0.5, tomba: s * 0.28, corte: 0, carta: 't' });
+    for (const s of [-1, 1]) m.leme({ root: 0, span: 0.4, chord: 0.3, taper: 0.45, sweep: { z: 0.42, back: 0.2 }, fillet: 0 }, { x: s * 2.58, y: 0.5, tomba: s * 0.28, corte: 0, dobra: true });
     m.leme({ root: 0.12, span: 1.0, chord: 0.66, taper: 0.62, sweep: { z: -1.72, back: 0.3 } }); m.asa({ root: 0, span: 0.98, chord: 0.48, taper: 0.5, sweep: { z: -1.92, back: 0.16 }, y: 1.12, fillet: 0 }, { corte: 0.62, filete: false });
     for (const z of [-1.3, -1.08]) { const [, rx, ry, cy] = f(z); m.aro('anel', [0, cy, z], 1, 0.05, null, [0, 0, 0], [rx + 0.012, ry + 0.012, 0.6]); } m.aro('anel', [0, -0.04, 1.72], 0.33, 0.026);
     m.tubo([[0, -0.1, 2.38], [0, -0.1, 2.62]], 0.014); m.bola('escuro', [0, -0.45, 0.3], [0.06, 0.16, 0.16], ESC); m.bocal(0, 0.2, -2.5, 0.085, { fundo: 0.14, jato: 0.7 });
     m.cabine(0.36, topoDe(f)).navegacao(2.6, 0.54, 0.36);
   }],
   ['Magnata', 'Jatinho executivo, para chegar com classe', 300, m => {
-    const f = m.casco('corpo', [...cauda(-1.95, 0.45, 0.17, 0.18, 0.22, 0.06), [-1.95, 0.17, 0.18, 0.22], [-1.3, 0.37, 0.37, 0.12], [-0.5, 0.54, 0.53, 0.04], [0.3, 0.58, 0.57, 0.02], [1.0, 0.56, 0.55, 0], [1.55, 0.44, 0.42, -0.04], [2.0, 0.27, 0.25, -0.1], ...bico(2.0, 0.42, 0.27, 0.25, -0.1, -0.05, 1.15)]);
+    const f = m.casco('corpo', [...cauda(-1.95, 0.45, 0.17, 0.18, 0.22, 0.06), [-1.95, 0.17, 0.18, 0.22], [-1.3, 0.37, 0.37, 0.12], [-0.5, 0.54, 0.53, 0.04], [0.3, 0.58, 0.57, 0.02], [1.0, 0.56, 0.55, 0], [1.55, 0.44, 0.42, -0.04], [2.0, 0.27, 0.25, -0.1], ...bico(2.0, 0.42, 0.27, 0.25, -0.1, -0.05, 1.15)], { nariz: 1.54 });
     m.asa({ root: 0.3, span: 2.18, chord: 1.38, taper: 0.38, sweep: { z: 0.72, back: 0.95 }, y: -0.3, dihedral: 0.26, fillet: 0.3 });
-    for (const s of [-1, 1]) { m.leme({ root: 0, span: 0.52, chord: 0.46, taper: 0.5, sweep: { z: -0.32, back: 0.36 }, fillet: 0 }, { x: s * 2.42, y: -0.06, tomba: s * 0.22, corte: 0, carta: 't' }); m.casco('corpo', [[-1.35, 0.1, 0.05, 0], [-1.0, 0.16, 0.06, 0], [-0.7, 0.1, 0.04, 0]], { x: s * 0.5, y: 0.34, nv: 14 }); m.nacele(s * 0.76, 0.36, -1.72, -0.42, 0.27, { jato: 0.85 }); }
+    for (const s of [-1, 1]) { m.leme({ root: 0, span: 0.52, chord: 0.46, taper: 0.5, sweep: { z: -0.32, back: 0.36 }, fillet: 0 }, { x: s * 2.42, y: -0.06, tomba: s * 0.22, corte: 0, dobra: true }); m.casco('corpo', [[-1.35, 0.1, 0.05, 0], [-1.0, 0.16, 0.06, 0], [-0.7, 0.1, 0.04, 0]], { x: s * 0.5, y: 0.34, nv: 14 }); m.nacele(s * 0.76, 0.36, -1.72, -0.42, 0.27, { jato: 0.85 }); }
     m.leme({ root: 0.2, span: 1.02, chord: 0.98, taper: 0.62, sweep: { z: -1.24, back: 0.62 } }, { corte: 0.62 }); m.asa({ root: 0, span: 0.98, chord: 0.56, taper: 0.5, sweep: { z: -1.82, back: 0.34 }, y: 1.2, fillet: 0 }, { corte: 0.6, filete: false });
     m.janelas(f, -0.72, 0.95, 6, 0.14, 0.066); m.aro('anel', [0, -0.045, 1.56], 1, 0.03, null, [0, 0, 0], [0.435, 0.42, 0.7]);
     m.cabine(0.5, topoDe(f)).navegacao(2.5, 0.36, -0.86).farol(0.62, -0.26, 0.62).luz([0, 0.28, -2.4], 0.03, 0xffffff);
   }],
   ['Gigante', 'Jumbo gorducho de quatro motores', 300, m => {
-    const f = m.casco('corpo', [...cauda(-1.85, 0.62, 0.22, 0.24, 0.28, 0.12), [-1.85, 0.22, 0.24, 0.28], [-1.2, 0.5, 0.5, 0.13], [-0.4, 0.72, 0.7, 0.02], [0.4, 0.78, 0.74, -0.01], [1.1, 0.77, 0.74, 0], [1.6, 0.66, 0.66, -0.02], ...bico(1.6, 0.76, 0.66, 0.66, -0.02, -0.12, 1.5)]);
+    const f = m.casco('corpo', [...cauda(-1.85, 0.62, 0.22, 0.24, 0.28, 0.12), [-1.85, 0.22, 0.24, 0.28], [-1.2, 0.5, 0.5, 0.13], [-0.4, 0.72, 0.7, 0.02], [0.4, 0.78, 0.74, -0.01], [1.1, 0.77, 0.74, 0], [1.6, 0.66, 0.66, -0.02], ...bico(1.6, 0.76, 0.66, 0.66, -0.02, -0.12, 1.5)], { nariz: 1.59 });
     const c = m.casco('corpo', [...cauda(-0.35, 0.65, 0.34, 0.3, 0.42, -0.2), [-0.35, 0.36, 0.32, 0.42], [0.2, 0.5, 0.42, 0.44], [0.75, 0.52, 0.43, 0.42], [1.15, 0.46, 0.38, 0.36], ...bico(1.15, 0.62, 0.44, 0.38, 0.36, -0.3)]);
     m.asa({ root: 0.4, span: 2.24, chord: 1.36, taper: 0.4, sweep: { z: 0.72, back: 0.82 }, y: -0.28, dihedral: 0.3, fillet: 0.3 });
     for (const s of [-1, 1]) { m.nacele(s * 1.12, -0.5, -0.18, 0.66, 0.22, { jato: 0.62 }); m.nacele(s * 1.82, -0.36, -0.5, 0.26, 0.19, { jato: 0.5 }); m.casco('corpo', [[-0.3, 0.03, 0.12, 0], [0.1, 0.05, 0.14, 0], [0.42, 0.03, 0.1, 0]], { x: s * 1.12, y: -0.26, nv: 12 }); m.casco('corpo', [[-0.6, 0.03, 0.1, 0], [-0.25, 0.045, 0.12, 0], [0.05, 0.03, 0.08, 0]], { x: s * 1.82, y: -0.15, nv: 12 }); }
@@ -145,7 +167,7 @@ export const AVIOES = [
       m.bola('escuro', [x, -0.26, 0.7], [0.15, 0.11, 0.24], ESC); m.helice([x, 0.02, 1.5], 0.78, { cubo: 0.2, vel: s }).leme({ root: 0.05, span: 0.86, chord: 0.72, taper: 0.62, sweep: { z: -1.5, back: 0.32 } }, { x, y: 0.05 }).leme({ root: 0.04, span: 0.42, chord: 0.56, taper: 0.6, sweep: { z: -1.52, back: 0.2 } }, { x, y: 0.05, baixo: true, corte: 0.6 }).jato(x, 0.12, -2.24, 0.75);
       for (let i = 0; i < 4; i++) m.bola('metal', [x + s * 0.3, 0.08, 1.02 - i * 0.16], [0.045, 0.045, 0.06], QUEIMADO, 9);
     }
-    m.por('corpo', (() => { const g = wingGeo(wingShape({ root: -1.12, span: 2.24, chord: 0.52, taper: 1, sweep: { z: -1.62, back: 0 }, y: 0.16, dihedral: 0, thick: 0.09 }), 0, 0.82, 1); return g; })()); m.por('corpo', wingGeo(wingShape({ root: -1.12, span: 2.24, chord: 0.52, taper: 1, sweep: { z: -1.62, back: 0 }, y: 0.16, dihedral: 0, thick: 0.09 }), 0, 0.82, -1));
+    m.por('corpo', (() => { const g = wingGeo(wingShape({ root: -1.12, span: 2.24, chord: 0.52, taper: 1, sweep: { z: -1.62, back: 0 }, y: 0.16, dihedral: 0, thick: 0.09 }), 0, 0.82, 1); return g; })(), { carta: 't' }); m.por('corpo', wingGeo(wingShape({ root: -1.12, span: 2.24, chord: 0.52, taper: 1, sweep: { z: -1.62, back: 0 }, y: 0.16, dihedral: 0, thick: 0.09 }), 0, 0.82, -1), { carta: 't' });
     m.cabine(0.42, topoDe(f)).navegacao(2.56, 0.17, 0.2); for (const [x, y] of [[-0.09, 0], [0.09, 0], [0, 0.1], [0, -0.11]]) m.tubo([[x, y - 0.05, 1.9], [x, y - 0.05, 2.3]], 0.024, 'metal', 0x3a404c);
   }],
   ['Arraia', 'Asa voadora silenciosa em forma de arraia', 300, m => {
@@ -159,7 +181,7 @@ export const AVIOES = [
     const f = m.casco('corpo', [[-1.85, 0.3, 0.3, 0.06], [-1.6, 0.4, 0.4, 0.05], [-1.0, 0.54, 0.53, 0.03], [-0.3, 0.58, 0.56, 0.01], [0.4, 0.52, 0.5, 0], [1.1, 0.36, 0.35, -0.03], [1.7, 0.21, 0.21, -0.06], ...bico(1.7, 0.9, 0.21, 0.21, -0.06, -0.04, 1.15)]);
     m.por('escuro', new THREE.CircleGeometry(0.3, 28), { p: [0, 0.06, -1.84], r: [0, PI, 0], cor: ESC }); m.aro('anel', [0, 0.06, -1.85], 0.29, 0.045); m.helice([0, 0.06, -1.98], 0.98, { cubo: -0.2 });
     m.asa({ root: 0.35, span: 2.2, chord: 1.32, taper: 0.42, sweep: { z: -0.05, back: 0.82 }, y: -0.08, dihedral: 0.06, fillet: 0.3 }); m.asa({ root: 0.12, span: 1.02, chord: 0.46, taper: 0.62, sweep: { z: 1.82, back: 0.12 }, y: 0.02, dihedral: 0.08, fillet: 0.2 }, { corte: 0.62, filete: false });
-    for (const s of [-1, 1]) { m.leme({ root: -0.12, span: 1.05, chord: 0.72, taper: 0.55, sweep: { z: -0.82, back: 0.5 }, fillet: 0 }, { x: s * 2.42, y: 0, tomba: s * 0.08, corte: 0, carta: 't' }); m.casco('corpo', [[-1.35, 0.1, 0.12, 0], [-0.8, 0.16, 0.2, 0], [-0.3, 0.17, 0.2, 0], [-0.12, 0.14, 0.17, 0]], { x: s * 0.58, y: 0.06, nv: 18 }); m.aro('anel', [s * 0.58, 0.06, -0.12], 1, 0.15, null, [0, 0, 0], [0.13, 0.16, 0.2]); m.por('escuro', new THREE.CircleGeometry(1, 20), { p: [s * 0.58, 0.06, -0.14], e: [0.13, 0.16, 1], cor: ESC }); }
+    for (const s of [-1, 1]) { m.leme({ root: -0.12, span: 1.05, chord: 0.72, taper: 0.55, sweep: { z: -0.82, back: 0.5 }, fillet: 0 }, { x: s * 2.42, y: 0, tomba: s * 0.08, corte: 0, dobra: true }); m.casco('corpo', [[-1.35, 0.1, 0.12, 0], [-0.8, 0.16, 0.2, 0], [-0.3, 0.17, 0.2, 0], [-0.12, 0.14, 0.17, 0]], { x: s * 0.58, y: 0.06, nv: 18 }); m.aro('anel', [s * 0.58, 0.06, -0.12], 1, 0.15, null, [0, 0, 0], [0.13, 0.16, 0.2]); m.por('escuro', new THREE.CircleGeometry(1, 20), { p: [s * 0.58, 0.06, -0.14], e: [0.13, 0.16, 1], cor: ESC }); }
     m.leme({ root: 0.3, span: 0.5, chord: 0.7, taper: 0.5, sweep: { z: -0.98, back: 0.4 } }, { corte: 0.5 }); m.jato(0, 0.06, -2.2, 0.95); m.cabine(-0.02, topoDe(f)).navegacao(2.48, 0.8, -1.42).farol(0.24, -0.04, 1.42);
   }],
   ['Libélula', 'Helicóptero ágil, com rotor de verdade', 300, m => {
@@ -181,15 +203,15 @@ export const AVIOES = [
     m.leme({ root: 0.1, span: 0.55, chord: 0.62, taper: 0.5, sweep: { z: -1.2, back: 0.4 } }, { y: 0.12, corte: 0.55 }); m.cabine(0.05, (x, z) => { const r = Math.hypot(x, z); return r < 0.62 ? 0.63 : 0.62; }); m.bocal(0, 0.0, -2.3, 0.15, { fundo: 0.2 }); m.rastros = [2.2, 0.02, 0]; m.linhas.disco = true;
   }],
   ['Foguetão', 'Foguete de desenho animado, direto para a cortada', 300, m => {
-    const f = m.casco('corpo', [[-1.85, 0.34, 0.34, 0], [-1.5, 0.46, 0.46, 0], [-0.8, 0.6, 0.6, 0], [0, 0.66, 0.66, 0], [0.7, 0.6, 0.6, 0], [1.25, 0.47, 0.47, 0], [1.4, 0.42, 0.42, 0]]); m.casco('pontas', [[1.4, 0.425, 0.425, 0], [1.8, 0.29, 0.29, 0], [2.15, 0.15, 0.15, 0], [2.4, 0.06, 0.06, 0], [2.46, 0.012, 0.012, 0]], { nv: 30 });
+    const f = m.casco('corpo', [[-1.85, 0.34, 0.34, 0], [-1.5, 0.46, 0.46, 0], [-0.8, 0.6, 0.6, 0], [0, 0.66, 0.66, 0], [0.7, 0.6, 0.6, 0], [1.25, 0.47, 0.47, 0], [1.4, 0.42, 0.42, 0]]); m.casco('pontas', [[1.4, 0.425, 0.425, 0], [1.8, 0.29, 0.29, 0], [2.15, 0.15, 0.15, 0], [2.4, 0.06, 0.06, 0], [2.46, 0.012, 0.012, 0]], { nv: 30, nariz: 1.3 });
     m.aro('anel', [0, 0, 1.4], 0.43, 0.05); m.aro('anel', [0, 0, -1.52], 0.46, 0.05); m.bola('metal', [0, 0, 2.5], 0.07, LATAO);
-    for (let i = 0; i < 4; i++) { const a = PI / 4 + i * PI / 2, g = wingShape({ root: 0.34, span: 1.22, chord: 1.15, taper: 0.55, sweep: { z: -0.75, back: 0.95 }, y: 0, dihedral: 0, thick: 0.1, fillet: 0.4 }), r = [0, 0, a], ct = i > 1 ? 't' : undefined; m.por('corpo', wingGeo(g, 0, 0.62, 1), { r, carta: ct }); m.por('pontas', wingGeo(g, 0.62, 1, 1), { r, carta: 't' }); m.por('filete', wingGeo(g, 0.59, 0.624, 1), { r, e: [1, 1.05, 1], carta: 't' }); }
+    for (let i = 0; i < 4; i++) { const a = PI / 4 + i * PI / 2, g = wingShape({ root: 0.34, span: 1.22, chord: 1.15, taper: 0.55, sweep: { z: -0.75, back: 0.95 }, y: 0, dihedral: 0, thick: 0.1, fillet: 0.4 }), r = [0, 0, a], l = i === 0 || i === 3 ? 1 : -1; for (const [t, s0, s1] of [['corpo', 0, 0.62], ['pontas', 0.62, 1]]) { const w = wingGeo(g, s0, s1, 1); m.por(t, w, { r, topo: m.abrir(w, d => d * l) }); } m.por('filete', wingGeo(g, 0.59, 0.624, 1), { r, e: [1, 1.05, 1] }); }
     m.asa({ root: 0.4, span: 1.3, chord: 0.78, taper: 0.45, sweep: { z: 0.42, back: 0.55 }, y: 0, fillet: 0.3 }, { corte: 0.62 });
     for (const s of [-1, 1]) for (const [z, r] of [[1.02, 0.13], [0.62, 0.1]]) { const [, rx] = f(z); m.aro('anel', [s * (rx - 0.005), 0.02, z], r, 0.03, null, [0, PI / 2, 0]); m.bola('escuro', [s * (rx - 0.015), 0.02, z], [0.03, r * 0.94, r * 0.94], 0x20303f); }
     m.bocal(0, 0, -2.16, 0.3, { fundo: 0.36, jato: 1.35 }); m.cabine(-0.05, topoDe(f)); m.luz([-1.66, 0, -0.35], [0.035, 0.03, 0.08], 0x34e07a).luz([1.66, 0, -0.35], [0.035, 0.03, 0.08], 0xff3b30); m.rastros = [1.4, 0.9, -1.7];
   }],
   ['Órbita', 'Ônibus espacial aposentado, agora no vôlei', 300, m => {
-    const perf = [[-1.95, 0.5, 0.44, 0.1], [-1.2, 0.57, 0.53, 0.05], [-0.3, 0.59, 0.57, 0.02], [0.6, 0.59, 0.57, 0.01], [1.2, 0.53, 0.5, -0.02], [1.6, 0.43, 0.4, -0.07], ...bico(1.6, 0.6, 0.43, 0.4, -0.07, -0.08, 1.35)], f = m.casco('corpo', perf, { quad: 0.8 });
+    const perf = [[-1.95, 0.5, 0.44, 0.1], [-1.2, 0.57, 0.53, 0.05], [-0.3, 0.59, 0.57, 0.02], [0.6, 0.59, 0.57, 0.01], [1.2, 0.53, 0.5, -0.02], [1.6, 0.43, 0.4, -0.07], ...bico(1.6, 0.6, 0.43, 0.4, -0.07, -0.08, 1.35)], f = m.casco('corpo', perf, { quad: 0.8, nariz: 1.59 });
     m.casco('escuro', perf, { a0: PI * 0.66, a1: PI * 1.34, cresce: 0.014, quad: 0.8, nv: 18, cor: 0x23272f }); m.por('escuro', new THREE.CircleGeometry(1, 32), { p: [0, 0.1, -1.94], r: [0, PI, 0], e: [0.5, 0.44, 1], cor: 0x23272f });
     m.asa({ root: 0.35, span: 2.0, chord: 2.0, taper: 0.3, sweep: { z: 0.35, back: 1.42 }, y: -0.32, dihedral: 0.12, thick: 0.06, fillet: 0.3 }, { corte: 0.72 }); m.asa({ root: 0.4, span: 0.62, chord: 1.7, taper: 0.2, sweep: { z: 1.15, back: 1.3 }, y: -0.31, thick: 0.05, fillet: 0 }, { corte: 1, linhas: false });
     m.leme({ root: 0.42, span: 1.12, chord: 1.05, taper: 0.5, sweep: { z: -1.1, back: 0.78 } });
@@ -198,7 +220,7 @@ export const AVIOES = [
     m.cabine(0.55, topoDe(f, 0.8)).navegacao(2.28, -0.21, -1.02);
   }],
   ['Baleia', 'Dirigível fofinho que não tem pressa nenhuma', 300, m => {
-    const f = m.casco('corpo', [...cauda(-1.5, 0.92, 0.5, 0.5, 0.12), [-1.5, 0.52, 0.52, 0.12], [-0.8, 0.75, 0.75, 0.08], [0, 0.86, 0.86, 0.05], [0.8, 0.82, 0.82, 0.05], [1.4, 0.66, 0.66, 0.05], ...bico(1.4, 0.86, 0.66, 0.66, 0.05, 0, 1.6)], { nv: 40 }); m.aro('anel', [0, 0.05, 1.5], 0.64, 0.035); m.aro('anel', [0, 0.12, -1.4], 0.555, 0.035); m.bola('anel', [0, 0.05, 2.26], 0.085);
+    const f = m.casco('corpo', [...cauda(-1.5, 0.92, 0.5, 0.5, 0.12), [-1.5, 0.52, 0.52, 0.12], [-0.8, 0.75, 0.75, 0.08], [0, 0.86, 0.86, 0.05], [0.8, 0.82, 0.82, 0.05], [1.4, 0.66, 0.66, 0.05], ...bico(1.4, 0.86, 0.66, 0.66, 0.05, 0, 1.6)], { nv: 40, nariz: 1.47 }); m.aro('anel', [0, 0.05, 1.5], 0.64, 0.035); m.aro('anel', [0, 0.12, -1.4], 0.555, 0.035); m.bola('anel', [0, 0.05, 2.26], 0.085);
     for (const s of [-1, 1]) { m.asa({ root: 0.3, span: 1.25, chord: 0.95, taper: 0.62, sweep: { z: -1.12, back: 0.5 }, y: 0.12, fillet: 0.3 }, { lados: [s], corte: 0.6, linhas: s > 0 }); m.asa({ root: 0.7, span: 0.95, chord: 0.5, taper: 0.8, sweep: { z: 0.3, back: 0.06 }, y: -0.22, fillet: 0.4 }, { lados: [s], corte: 0.62, linhas: false }); const x = s * 1.42; m.casco('corpo', [[-0.36, 0.02, 0.02, 0], [-0.1, 0.13, 0.13, 0], [0.22, 0.16, 0.16, 0], [0.4, 0.13, 0.13, 0]], { x, y: -0.22, nv: 18, sub: 3 }); m.aro('anel', [x, -0.22, 0.4], 0.125, 0.03); m.helice([x, -0.22, 0.46], 0.44, { cubo: 0.1, vel: s }); }
     m.leme({ root: 0.3, span: 1.2, chord: 0.95, taper: 0.62, sweep: { z: -1.15, back: 0.5 } }, { y: 0.1, corte: 0.55 }).leme({ root: 0.3, span: 0.72, chord: 0.8, taper: 0.62, sweep: { z: -1.2, back: 0.4 } }, { y: 0.1, baixo: true, corte: 0.55 });
     m.casco('metal', [...cauda(-0.4, 0.3, 0.2, 0.16, -0.82), [-0.4, 0.22, 0.17, -0.82], [0.4, 0.24, 0.17, -0.82], ...bico(0.4, 0.34, 0.24, 0.17, -0.82, 0.04)], { nv: 20, quad: 0.8, cor: 0x8f98a8 }); for (let i = 0; i < 4; i++) for (const s of [-1, 1]) m.bola('escuro', [s * 0.225, -0.8, -0.32 + i * 0.24], [0.02, 0.055, 0.08], 0x20303f);
@@ -224,7 +246,7 @@ export const AVIOES = [
   ['Falcão', 'Jato militar de combate, dois motores e mísseis nas asas', 500, m => {
     const f = m.casco('corpo', [[-1.75, 0.5, 0.26, 0.04], [-1.2, 0.58, 0.36, 0.04], [-0.5, 0.6, 0.46, 0.03], [0.2, 0.56, 0.52, 0.02], [0.8, 0.5, 0.48, 0], [1.3, 0.37, 0.36, -0.03], [1.8, 0.23, 0.22, -0.08], [2.2, 0.11, 0.1, -0.12], ...bico(2.2, 0.34, 0.11, 0.1, -0.12, -0.02, 1.2)], { quad: 0.92 }); m.casco('escuro', [[1.98, 0.17, 0.16, -0.1], [2.2, 0.112, 0.102, -0.12], ...bico(2.2, 0.345, 0.112, 0.102, -0.12, -0.02, 1.2)], { cresce: 0.006, cor: 0x3a404c, nv: 24 }); m.tubo([[0, -0.14, 2.5], [0, -0.14, 2.68]], 0.012);
     m.asa({ root: 0.4, span: 2.0, chord: 1.72, taper: 0.28, sweep: { z: 0.55, back: 1.22 }, y: 0.02, dihedral: -0.05, thick: 0.05, fillet: 0.35 }, { corte: 0.72 }); m.asa({ root: 0.3, span: 0.72, chord: 1.5, taper: 0.12, sweep: { z: 1.25, back: 1.35 }, y: 0.05, thick: 0.05, fillet: 0 }, { corte: 1, linhas: false }); // asa e prolongamento até o nariz
-    m.asa({ root: 0.4, span: 1.12, chord: 0.8, taper: 0.4, sweep: { z: -1.32, back: 0.6 }, y: 0, dihedral: -0.05, thick: 0.05, fillet: 0.2 }, { corte: 0.62, filete: false });
+    m.asa({ root: 0.59, span: 0.93, chord: 0.74, taper: 0.43, sweep: { z: -1.42, back: 0.5 }, y: -0.01, dihedral: -0.05, thick: 0.05, fillet: 0.2 }, { corte: 0.62, filete: false });
     for (const s of [-1, 1]) {
       m.casco('corpo', [[-1.5, 0.27, 0.27, 0], [-0.8, 0.27, 0.3, 0], [0, 0.24, 0.3, 0], [0.55, 0.19, 0.27, 0]], { x: s * 0.52, y: -0.1, nv: 22, sub: 3, quad: 0.7 }); m.por('escuro', new THREE.PlaneGeometry(0.34, 0.48), { p: [s * 0.52, -0.1, 0.545], cor: ESC }); m.tubo([[s * 0.345, 0.15, 0.56], [s * 0.69, 0.15, 0.56], [s * 0.69, -0.35, 0.56], [s * 0.345, -0.35, 0.56], [s * 0.345, 0.15, 0.56]].flatMap((p, i, l) => (i < l.length - 1 ? [p, p.map((v, k) => (v + l[i + 1][k]) / 2)] : [p])), 0.017, 'anel', null, 8);
       m.bocal(s * 0.33, 0.02, -2.12, 0.24, { fundo: 0.42, cor: QUEIMADO, jato: 1.25 }); m.aro('anel', [s * 0.33, 0.02, -1.74], 0.26, 0.035); m.leme({ root: 0.1, span: 0.98, chord: 0.86, taper: 0.45, sweep: { z: -0.98, back: 0.62 }, thick: 0.06 }, { x: s * 0.56, y: 0.12, tomba: s * 0.42 });
@@ -234,4 +256,4 @@ export const AVIOES = [
     m.cabine(0.52, topoDe(f, 0.92)).navegacao(2.36, 0, -0.95);
   }],
 ];
-export const construir = i => { const m = new Modelo(); AVIOES[i][3](m); return m; };
+export const construir = i => { const m = new Modelo(); AVIOES[i][3](m); return m.fechar(); };
