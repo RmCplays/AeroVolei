@@ -1,24 +1,24 @@
 // Pinturas que cobrem o avião inteiro. Cada uma é desenhada em duas vistas (de cima e de lado)
 // e projetada sobre fuselagem, asas e cauda. Onde fica transparente aparece a cor escolhida.
 // Coordenadas em unidades do avião: nariz em z = +2, cauda em z = -2.15, pontas das asas em x = ±2.6.
-const W = 5.4, YMIN = -1, YH = 2.7, TAU = Math.PI * 2;
-const rnd = seed => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+export const W = 5.4, YMIN = -1, YH = 2.7, TAU = Math.PI * 2;
+export const rnd = seed => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
 
 // pincel: em "top" as coordenadas são (x, z); em "side" são (z, y)
-const poly = (c, col, p) => { c.fillStyle = col; c.beginPath(); p.forEach(([a, b]) => c.lineTo(a, b)); c.closePath(); c.fill(); };
-const rect = (c, col, a, b, w, h) => { c.fillStyle = col; c.fillRect(a, b, w, h); };
-const dot = (c, col, a, b, r, ry = r, rot = 0) => { c.fillStyle = col; c.beginPath(); c.ellipse(a, b, r, ry, rot, 0, TAU); c.fill(); };
-const line = (c, col, w, p, smooth = true) => {
+export const poly = (c, col, p) => { c.fillStyle = col; c.beginPath(); p.forEach(([a, b]) => c.lineTo(a, b)); c.closePath(); c.fill(); };
+export const rect = (c, col, a, b, w, h) => { c.fillStyle = col; c.fillRect(a, b, w, h); };
+export const dot = (c, col, a, b, r, ry = r, rot = 0) => { c.fillStyle = col; c.beginPath(); c.ellipse(a, b, r, ry, rot, 0, TAU); c.fill(); };
+export const line = (c, col, w, p, smooth = true) => {
   c.strokeStyle = col; c.lineWidth = w; c.lineCap = 'round'; c.lineJoin = 'round'; c.beginPath(); c.moveTo(...p[0]);
   if (smooth) for (let i = 1; i < p.length - 1; i++) c.quadraticCurveTo(...p[i], (p[i][0] + p[i + 1][0]) / 2, (p[i][1] + p[i + 1][1]) / 2);
   else for (let i = 1; i < p.length - 1; i++) c.lineTo(...p[i]);
   c.lineTo(...p[p.length - 1]); c.stroke();
 };
-const star = (c, col, a, b, r, n = 5, k = 0.45, rot = Math.PI / 2) => poly(c, col, Array.from({ length: n * 2 }, (_, i) => { const t = rot + i * Math.PI / n, d = i % 2 ? r * k : r; return [a + Math.cos(t) * d, b + Math.sin(t) * d]; }));
-const fill = (c, col) => rect(c, col, -3, -3, 6, 6);
-const mirror = (c, f) => { f(c, 1); c.save(); c.scale(-1, 1); f(c, -1); c.restore(); };
+export const star = (c, col, a, b, r, n = 5, k = 0.45, rot = Math.PI / 2) => poly(c, col, Array.from({ length: n * 2 }, (_, i) => { const t = rot + i * Math.PI / n, d = i % 2 ? r * k : r; return [a + Math.cos(t) * d, b + Math.sin(t) * d]; }));
+export const fill = (c, col) => rect(c, col, -3, -3, 6, 6);
+export const mirror = (c, f) => { f(c, 1); c.save(); c.scale(-1, 1); f(c, -1); c.restore(); };
 
-function blobs(c, cols, seed, n, size) {
+export function blobs(c, cols, seed, n, size) {
   const r = rnd(seed);
   for (let i = 0; i < n; i++) {
     const a = r() * 6 - 3, b = r() * 6 - 3, s = size * (0.6 + r() * 0.8), pts = [];
@@ -28,16 +28,16 @@ function blobs(c, cols, seed, n, size) {
     c.fill();
   }
 }
-function shards(c, cols, seed, n, size) {
+export function shards(c, cols, seed, n, size) {
   const r = rnd(seed);
   for (let i = 0; i < n; i++) { const a = r() * 6 - 3, b = r() * 6 - 3; poly(c, cols[i % cols.length], Array.from({ length: 3 }, (_, k) => [a + Math.cos(k * 2.1 + r()) * size * (0.6 + r()), b + Math.sin(k * 2.1 + r()) * size * (0.6 + r())])); }
 }
-function pixels(c, cols, seed, n, s) {
+export function pixels(c, cols, seed, n, s) {
   const r = rnd(seed);
   for (let i = 0; i < n; i++) { let a = Math.round((r() * 6 - 3) / s) * s, b = Math.round((r() * 6 - 3) / s) * s; const col = cols[i % cols.length]; for (let k = 0; k < 9; k++) { rect(c, col, a, b, s * 1.04, s * 1.04); if (r() < 0.5) a += r() < 0.5 ? s : -s; else b += r() < 0.5 ? s : -s; } }
 }
 const camo = (base, cols, seed) => (c) => { fill(c, base); blobs(c, cols, seed, 70, 0.34); };
-const both = f => ({ top: f, side: f });
+export const both = f => ({ top: f, side: f });
 
 function sharkMouth(c, mouth, gum) {
   poly(c, gum, [[2.05, 0.12], [1.55, 0.2], [1.0, 0.1], [0.45, -0.2], [1.0, -0.42], [1.6, -0.46], [2.05, -0.3]]);
@@ -49,9 +49,9 @@ function sharkMouth(c, mouth, gum) {
   }
   dot(c, '#e8e6de', 1.25, 0.36, 0.17, 0.12, 0.2); dot(c, gum, 1.3, 0.35, 0.085); dot(c, '#111', 1.32, 0.35, 0.045);
 }
-const bands = (c, list) => list.forEach(([col, z, w]) => rect(c, col, -3, z, 6, w));
-const wingBands = (c, list) => mirror(c, () => list.forEach(([col, x, w]) => rect(c, col, x, -0.6, w, 1.9)));
-function flames(c, z0, y0, h, cols) {
+export const bands = (c, list) => list.forEach(([col, z, w]) => rect(c, col, -3, z, 6, w));
+export const wingBands = (c, list) => mirror(c, () => list.forEach(([col, x, w]) => rect(c, col, x, -0.6, w, 1.9)));
+export function flames(c, z0, y0, h, cols) {
   cols.forEach((col, k) => {
     const s = 1 - k * 0.24, pts = [[z0, y0 + h * s]];
     for (let i = 0; i < 4; i++) { const y = y0 + h * s * (1 - (i + 0.5) / 2); pts.push([z0 - (1.5 + (i % 2) * 0.8) * s, y + 0.06], [z0 - 0.45 * s, y - h * s * 0.2]); }
@@ -74,10 +74,10 @@ function spots(c, seed, outer, inner) {
     for (const t of [r() * 2, 2.4 + r(), 4.5 + r()]) { c.beginPath(); c.arc(a, b, s, t, t + 1.2); c.stroke(); }
   }
 }
-function scales(c, a1, a2) {
+export function scales(c, a1, a2) {
   for (let j = 14; j >= -14; j--) for (let i = -12; i <= 12; i++) { const x = i * 0.26 + (j & 1 ? 0.13 : 0), y = j * 0.16; dot(c, a1, x, y, 0.15); dot(c, a2, x, y + 0.035, 0.115); }
 }
-function hex(c, seed) {
+export function hex(c, seed) {
   const r = rnd(seed), s = 0.19;
   for (let i = -12; i <= 12; i++) for (let j = -10; j <= 10; j++) {
     const a = i * s * 1.5, b = j * s * 1.732 + (i & 1 ? s * 0.866 : 0), v = r();
@@ -98,18 +98,18 @@ function splash(c, seed) {
   for (let i = 0; i < 26; i++) { const a = r() * 5.6 - 2.8, b = r() * 5 - 2.5, s = 0.12 + r() * 0.22, col = cols[i % 5]; blobs1(c, col, a, b, s, r); for (let k = 0; k < 9; k++) { const t = r() * TAU, d = s * (1.3 + r()); dot(c, col, a + Math.cos(t) * d, b + Math.sin(t) * d, s * 0.14 * r() + 0.015); } }
 }
 function blobs1(c, col, a, b, s, r) { poly(c, col, Array.from({ length: 18 }, (_, k) => { const t = k / 18 * TAU, d = s * (k % 3 === 0 ? 1.45 : 0.75 + r() * 0.3); return [a + Math.cos(t) * d, b + Math.sin(t) * d]; })); }
-function galaxy(c, seed) {
+export function galaxy(c, seed) {
   fill(c, '#151233'); const r = rnd(seed);
   for (let i = 0; i < 22; i++) { const a = r() * 6 - 3, b = r() * 6 - 3, g = c.createRadialGradient(a, b, 0, a, b, 0.9); const col = ['116,60,150', '40,100,160', '160,60,110'][i % 3]; g.addColorStop(0, `rgba(${col},.55)`); g.addColorStop(1, `rgba(${col},0)`); rect(c, g, a - 0.9, b - 0.9, 1.8, 1.8); }
   for (let i = 0; i < 700; i++) dot(c, '#e9e6ff', r() * 6 - 3, r() * 6 - 3, 0.008 + r() ** 5 * 0.03);
   for (let i = 0; i < 16; i++) star(c, '#fff6d8', r() * 5 - 2.5, r() * 4 - 2, 0.09, 4, 0.18);
 }
-function lava(c, seed, bg, crack, hot) {
+export function lava(c, seed, bg, crack, hot) {
   fill(c, bg); const r = rnd(seed);
   for (let i = 0; i < 70; i++) { let a = r() * 6 - 3, b = r() * 6 - 3; const p = [[a, b]]; for (let k = 0; k < 4; k++) { a += r() * 0.7 - 0.35; b += r() * 0.7 - 0.35; p.push([a, b]); } line(c, crack, 0.07, p, false); line(c, hot, 0.025, p, false); }
 }
-const grad = (c, x0, y0, x1, y1, stops) => { const g = c.createLinearGradient(x0, y0, x1, y1); stops.forEach((s, i) => g.addColorStop(i / (stops.length - 1), s)); return g; };
-function flag(c, a, b, w, h) {
+export const grad = (c, x0, y0, x1, y1, stops) => { const g = c.createLinearGradient(x0, y0, x1, y1); stops.forEach((s, i) => g.addColorStop(i / (stops.length - 1), s)); return g; };
+export function flag(c, a, b, w, h) {
   poly(c, '#d9ad3c', [[a - w, b], [a, b + h], [a + w, b], [a, b - h]]);
   const r = h * 0.56; dot(c, '#2b4c82', a, b, r);
   line(c, '#e4e2da', r * 0.2, [[a - r * 0.93, b + r * 0.22], [a, b + r * 0.34], [a + r * 0.88, b - r * 0.3]]);
@@ -167,7 +167,7 @@ export const LIVERIES = [
   ['Meio a meio', { top: c => rect(c, BLACK, -3, -3, 3, 6), side: c => poly(c, BLACK, [[3, -0.02], [-3, -0.02], [-3, -2], [3, -2]]) }],
 ];
 
-function canvas(w, h) { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; return cv; }
+export function canvas(w, h) { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; return cv; }
 const cache = new Map();
 export function liveryCanvases(i) {
   if (!cache.has(i)) {
