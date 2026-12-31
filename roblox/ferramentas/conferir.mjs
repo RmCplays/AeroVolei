@@ -1,0 +1,33 @@
+// Desenha os pacotes de roblox/dados/ fora do Roblox, para conferir se a exportação saiu certa:
+//   node roblox/ferramentas/conferir.mjs avioes | mapas [floresta,neve]   (imagens em tests/out/)
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import { build } from 'esbuild';
+import { launch, OUT, ROOT } from '../../tests/lib.mjs';
+export function abrir(nome) {
+  const dir = path.join(ROOT, 'roblox/dados', nome), n = fs.readdirSync(dir).length; let t = '';
+  for (let i = 1; i <= n; i++) t += fs.readFileSync(path.join(dir, `p${i}.luau`), 'utf8').match(/"(.*)"/)[1];
+  const b = zlib.zstdDecompressSync(Buffer.from(t, 'base64')), j = b.readUInt32LE(0); return { h: JSON.parse(b.subarray(4, 4 + j)), b: b.subarray(4 + j).toString('base64') };
+}
+const pagina = `
+import * as THREE from 'three';
+const dec = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)); const R = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); document.body.append(R.domElement); R.setSize(1280, 720);
+function malha(P, i) { const m = P.h.malhas[i], b = P.d.buffer, g = new THREE.BufferGeometry(), q = new Uint16Array(b.slice(m.p, m.p + m.v * 6)), n = new Int8Array(b.slice(m.n, m.n + m.v * 3)), p = new Float32Array(m.v * 3); for (let k = 0; k < p.length; k++) p[k] = m.o[k % 3] + q[k] / 65535 * m.s[k % 3]; g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(Float32Array.from(n, v => v / 127), 3));
+  if (m.c !== undefined) { const c = new Uint8Array(b.slice(m.c, m.c + m.v * 3)), k = new THREE.Color(), o = new Float32Array(m.v * 3); for (let j = 0; j < m.v; j++) k.setRGB(c[j * 3] / 255, c[j * 3 + 1] / 255, c[j * 3 + 2] / 255, THREE.SRGBColorSpace).toArray(o, j * 3); g.setAttribute('color', new THREE.BufferAttribute(o, 3)); } if (m.u !== undefined) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(b.slice(m.u, m.u + m.v * 8)), 2)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(b.slice(m.i, m.i + m.t * 6)), 1)); return g; }
+function imagem(P, n) { const m = P.h.imagens[n], o = new Uint8Array(m.w * m.h * 4); for (let i = 0; i < m.w * m.h; i++) { const c = m.pal + P.d[m.px + i] * 4; for (let k = 0; k < 4; k++) o[i * 4 + k] = P.d[c + k]; } return { w: m.w, h: m.h, d: o }; }
+const tex = im => { const t = new THREE.DataTexture(im.d, im.w, im.h); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true; t.magFilter = THREE.LinearFilter; return t; };
+const mat = (g, x = {}) => new THREE.MeshLambertMaterial({ vertexColors: !!g.attributes.color, ...x }); const cena = () => { const s = new THREE.Scene(); s.background = new THREE.Color(0xa8c4d8); const l = new THREE.DirectionalLight(0xffffff, 2.6); l.position.set(3, 6, 4); s.add(l, new THREE.HemisphereLight(0xffffff, 0x777777, 1.6)); return s; };
+window.aviao = (P, pint, volta, cores, cab) => { const s = cena(), x0 = cab; P.d = dec(P.b); if (pint) pint.d = dec(pint.b); const M = imagem(P, 'mascara'), D = imagem(P, 'detalhe'), L = pint && imagem(pint, 'p'), o = new Uint8Array(M.d.length); for (let i = 0; i < M.w * M.h; i++) { const k = i * 4, c = M.d[k] > 128 ? cores[0] : M.d[k + 1] > 128 ? cores[1] : [240, 242, 247], a = L ? L.d[k + 3] / 255 : 0; for (let j = 0; j < 3; j++) o[k + j] = (c[j] * (1 - a) + (L ? L.d[k + j] : 0) * a) * D.d[k + j] / 255; o[k + 3] = 255; }
+  const g = new THREE.Group(), add = (i, x, p) => { const q = malha(P, i), m = new THREE.Mesh(q, mat(q, x)); if (p) m.applyMatrix4(p); g.add(m); return m; }; add(P.h.pecas[volta ? 'volta' : 'corpo'], { map: tex({ w: M.w, h: M.h, d: o }) }); for (const [i, c] of P.h.luzes) add(i, { color: c }); for (const k of ['metal', 'escuro', 'pas']) add(P.h.pecas[k], { side: 2 }).position.z = k === 'pas' ? 2.02 : 0; for (const k of ['anel', 'cubo']) add(P.h.pecas[k], { color: 0x8899aa }).position.z = k === 'cubo' ? 2.02 : 0;
+  const C = P.h.cabines[cab]; for (const n of C.nos) { const m = add(n.m, { color: n.cor ?? 0xffffff, side: n.d ? 2 : 0, transparent: !!n.t, opacity: n.t ? 1 - n.t : 1 }); const t = new THREE.Matrix4(); if (n.em) { const e = n.em; t.compose(new THREE.Vector3(...e.slice(0, 3)), new THREE.Quaternion(...e.slice(3, 7)), new THREE.Vector3(...e.slice(7, 10))); } m.applyMatrix4(new THREE.Matrix4().makeScale(C.e, C.e, C.e).multiply(t)); m.position.y += C.y; m.position.z += 0.24; }
+  s.add(g); const c = new THREE.PerspectiveCamera(32, 1280 / 720, .1, 100); R.setScissorTest(false); R.setViewport(0, 0, 1280, 720); R.clear(); R.autoClear = false; [[5, 3, 7], [-6, 1.5, 3], [0.01, 9, 0], [-4, 3, -7]].forEach((p, i) => { c.position.set(...p); c.lookAt(0, .2, 0); R.setScissorTest(true); const v = [i % 2 * 640, i > 1 ? 0 : 360, 640, 360]; R.setViewport(...v); R.setScissor(...v); R.clear(); R.render(s, c); }); R.autoClear = true; };
+window.mapa = (packs) => { const s = cena(); for (const P of packs) { P.d = dec(P.b); for (const o of P.h.objetos) { const q = malha(P, o.m), m = mat(q, { side: o.d ? 2 : 0, map: o.img ? tex(imagem(P, o.img)) : null, color: o.cor ?? 0xffffff }); for (const e of o.em ?? [[0, 0, 0, 0, 0, 0, 1, 1, 1, 1]]) { const k = new THREE.Mesh(q, e[10] !== undefined ? m.clone() : m); if (e[10] !== undefined) k.material.color.set(e[10]); k.position.set(...e.slice(0, 3)); k.quaternion.set(...e.slice(3, 7)); k.scale.set(...e.slice(7, 10)); s.add(k); } } }
+  const c = new THREE.PerspectiveCamera(60, 1280 / 720, .5, 1500); R.setScissorTest(false); R.setViewport(0, 0, 1280, 720); c.position.set(62, 46, 74); c.lookAt(0, 8, 0); R.render(s, c); };
+`;
+if (process.argv[1].endsWith('conferir.mjs')) {
+  const js = (await build({ stdin: { contents: pagina, resolveDir: ROOT }, bundle: true, format: 'iife', write: false })).outputFiles[0].text, br = await launch(), p = await (await br.newContext({ viewport: { width: 1280, height: 720 } })).newPage(); p.on('pageerror', e => console.error(e.stack)); await p.setContent('<body style="margin:0"></body>'); await p.addScriptTag({ content: js });
+  if (process.argv[2] === 'avioes') { const A = abrir('aviao'); for (const [i, cab] of [[0, 0], [1, 7], [5, 2], [33, 10], [40, 1]]) { await p.evaluate(a => window.aviao(...a), [A, i ? abrir('pintura-' + i) : null, A.h.volta[i], [[158, 51, 48], [220, 220, 222]], cab]); await p.screenshot({ path: path.join(OUT, `rbx-aviao-${i}.png`) }); } }
+  else for (const id of (process.argv[3] ?? 'floresta,cidade,espaco,oceano').split(',')) { await p.evaluate(a => window.mapa(a), [abrir('arena'), abrir('mapa-' + id)]); await p.screenshot({ path: path.join(OUT, `rbx-mapa-${id}.png`) }); }
+  await br.close();
+}

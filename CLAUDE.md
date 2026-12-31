@@ -103,7 +103,23 @@ Se a sessão só puder enviar para outro branch, abrir um pull request e avisar 
 - Cenário repetido vai por `muitos` e peça parada por `Obra` (`cenario.js`), que juntam tudo em poucas chamadas.
 - Os testes rodam sem placa de vídeo: lentidão ali não mede o jogo (dois testes ao mesmo tempo, no máximo, senão as páginas travam e parecem quedas), e uma página atrás de outra acumula memória. Fechar páginas e evitar mais de 3 abertas.
 
+## Versão Roblox (`roblox/`)
+
+Pedido em 31/12/2026: o jogo inteiro também no Roblox, publicado sozinho. As duas versões têm código separado: **novidade no jogo vai nas duas**, salvo se o RmC disser o contrário.
+Jogo: https://www.roblox.com/games/88038019697280 (privado por enquanto; números em `lugar.json`). A chave fica só no GitHub Secrets, `ROBLOX_API_KEY`: nunca pedir no chat nem imprimir.
+
+- **Publicar:** subir `R.VERSAO` em `src/comum/Regras.luau` (numeração própria) e enviar para a `main`. `.github/workflows/roblox.yml` testa, envia sons que faltam, publica e roda `ferramentas/prova.luau` dentro do Roblox. Conferir a execução do Actions e o registro dela.
+- **Testar:** dentro de `roblox/`: `lune run testes/rodar` (`comum`, `sim`, `partida`, `cliente` sozinhos também). `cliente` roda servidor e jogadores de verdade no `testes/emulador`, com rede ruim. Imagens: `lune run testes/cenas [nome]` e `node testes/fotos.mjs [nome]` (letras do Roblox em `FONTES`, dos pacotes npm `@fontsource/roboto` e `roboto-condensed` 6.0.1). O emulador imita o Roblox, não substitui jogar nele.
+- **Modelos:** `dados/` é gerado do navegador (aviões, pinturas, mapas, desenhos dos menus) por `npm run roblox:modelos`. Mudou `skins`, `liveries`, `maps`, `cenario` ou `court`? Rodar de novo. O jogo monta as malhas no aparelho de quem joga (EditableMesh), porque a publicação automática não aceita malhas prontas; depende de "Permitir malha / Imagem de APIs" ligado no jogo. Sem isso aparece uma versão de peças simples.
+- `src/comum`: física, regras, bots, partida, fila, formato dos pacotes de rede. `sim` compara a física com a do navegador (`sim-ref`). `src/servidor`: partidas, fila, salas, pontos (DataStore), servidores (MemoryStore). `src/cliente`: tela, câmera, controles, som; `init.client.luau` junta tudo.
+- O servidor decide a partida; o aparelho só adianta o próprio avião e a bola (`Sim.prever`). Mudou o formato em `Estado.luau`? Trocar `R.PROTOCOLO`.
+- **Sons:** o Roblox aceita 10 áudios por mês (100 com conta verificada). `ferramentas/sons.mjs` junta as músicas em blocos de 7 minutos e envia o que couber; o resto vai nas publicações seguintes. `sons.json` guarda o que já foi: não apagar.
+- Diferenças para o navegador: sem tela dividida (dois no mesmo aparelho usam uma câmera aberta), replay por código em vez de arquivo, nome da conta em vez de apelido, 1 minuto para voltar no 1v1 (entrar no Roblox demora), resolução e tela cheia no menu do Roblox, letras Roboto Condensed, e também roda no celular com botões na tela.
+- MeshPart com imagem transparente mostra a cor da peça por trás: para transparência usar `SurfaceGui`.
+
 ## Ainda não verificado
+
+- Roblox: ninguém jogou ainda num aparelho de verdade. Desempenho, luz, sons, celular, controle, fila entre servidores e volta à partida dependem do retorno do RmC.
 
 - Online, fila e reconexão só foram testados em servidor local, nunca pela internet; a queda de internet foi simulada na página (`REDE` em `tests/lib.mjs`). Em redes que bloqueiam conexão direta pode falhar (não há servidor TURN próprio).
 - Controles foram testados só com simulação, nunca com um aparelho de verdade: vibração, Bluetooth e modelos fora do padrão dependem do retorno do RmC. O código da sala ainda pede teclado.

@@ -1,0 +1,21 @@
+{
+  "name": "Aero Vôlei",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": { "Comum": { "$path": "src/comum" } },
+    "ServerScriptService": { "Servidor": { "$path": "src/servidor" } },
+    "ServerStorage": { "Dados": { "$path": "dados" } },
+    "StarterPlayer": {
+      "$properties": { "AutoJumpEnabled": false },
+      "StarterPlayerScripts": {
+        "Cliente": { "$path": "src/cliente" },
+        "PlayerScriptsLoader": { "$className": "LocalScript" },
+        "RbxCharacterSounds": { "$className": "LocalScript" }
+      }
+    },
+    "Players": { "$properties": { "CharacterAutoLoads": false } },
+    "Lighting": { "$properties": { "GlobalShadows": true, "EnvironmentDiffuseScale": 1, "EnvironmentSpecularScale": 1, "Brightness": 3, "Technology": "Future" } },
+    "Workspace": { "$properties": { "StreamingEnabled": false, "Gravity": 0, "FallenPartsDestroyHeight": -5000 } },
+    "SoundService": { "$properties": { "RespectFilteringEnabled": true } }
+  }
+}

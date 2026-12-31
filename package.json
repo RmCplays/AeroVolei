@@ -5,7 +5,8 @@
   "scripts": {
     "build": "node build.mjs",
     "test": "node build.mjs && node tests/run.mjs",
-    "shots": "node build.mjs && node tests/shots.mjs"
+    "shots": "node build.mjs && node tests/shots.mjs",
+    "roblox:modelos": "node roblox/ferramentas/exportar.mjs"
   },
   "dependencies": {
     "three": "^0.160.1",

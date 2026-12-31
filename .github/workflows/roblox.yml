@@ -1,0 +1,46 @@
+# Publica a versão Roblox do jogo a cada mudança na main que mexa nela. Só roda na main: a chave nunca fica ao alcance de outros branches ou forks.
+name: Publicar no Roblox
+on:
+  push:
+    branches: [main]
+    paths: ['roblox/**', 'musicas/**', 'src/musicas.js', '.github/workflows/roblox.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: roblox
+jobs:
+  publicar:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults: { run: { working-directory: roblox } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Ferramentas
+        run: |
+          mkdir -p ~/bin && cd ~/bin
+          curl -fsSLO https://github.com/rojo-rbx/rojo/releases/download/v7.8.1/rojo-7.8.1-linux-x86_64.zip
+          curl -fsSLO https://github.com/lune-org/lune/releases/download/v0.11.2/lune-0.11.2-linux-x86_64.zip
+          echo "4d451aa970f3c5f2bd28382fab7998c4e4e15c2090ba5dbd59b807d6eeacd863  rojo-7.8.1-linux-x86_64.zip
+          319d7ffaca3a0c18ce3bea918f05a9c4d92baec66b9dde4b497d528bdead6b7e  lune-0.11.2-linux-x86_64.zip" | sha256sum -c
+          unzip -qo rojo-*.zip && unzip -qo lune-*.zip && chmod +x rojo lune && echo "$HOME/bin" >> "$GITHUB_PATH"
+          command -v ffmpeg >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+      - name: Testes
+        run: lune run testes/rodar
+      - name: Sons e músicas
+        env: { ROBLOX_API_KEY: '${{ secrets.ROBLOX_API_KEY }}' }
+        run: node ferramentas/sons.mjs enviar
+      - name: Guardar os números dos sons
+        run: |
+          git add sons.json src/comum/Audio.luau 2>/dev/null || true
+          git diff --cached --quiet && exit 0
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -qm 'Roblox: números dos sons enviados'
+          for i in 1 2 3; do git pull -q --rebase origin main && git push -q origin HEAD:main && exit 0; sleep 5; done; exit 1
+      - name: Montar e publicar
+        env: { ROBLOX_API_KEY: '${{ secrets.ROBLOX_API_KEY }}' }
+        run: |
+          mkdir -p build && rojo build -o build/jogo.rbxl
+          node ferramentas/publicar.mjs
