@@ -1,0 +1,303 @@
+{
+ "efeitos": {
+  "id": 113884825988360,
+  "marca": "6967235dbd4e4711"
+ },
+ "blocos": [
+  {
+   "id": 81015066881423,
+   "faixas": [
+    {
+     "nome": "tribal-chaos",
+     "titulo": "Tribal Chaos",
+     "autor": "tricksntraps",
+     "dura": 290,
+     "de": 0
+    },
+    {
+     "nome": "trance-city",
+     "titulo": "Trance City",
+     "autor": "MintoDog",
+     "dura": 118.153832,
+     "de": 290.5
+    }
+   ]
+  },
+  {
+   "id": 112170741751298,
+   "faixas": [
+    {
+     "nome": "a-bit-ravey",
+     "titulo": "Things Got a Bit Ravey",
+     "autor": "Spring Spring",
+     "dura": 290,
+     "de": 0
+    },
+    {
+     "nome": "sky-trance",
+     "titulo": "Sky Trance",
+     "autor": "MintoDog",
+     "dura": 116.55805,
+     "de": 290.5
+    }
+   ]
+  },
+  {
+   "id": 121395173563993,
+   "faixas": [
+    {
+     "nome": "feylon-reactor",
+     "titulo": "Feylon Reactor",
+     "autor": "jomusic",
+     "dura": 290,
+     "de": 0
+    },
+    {
+     "nome": "high-alert",
+     "titulo": "High Alert",
+     "autor": "section31",
+     "dura": 109.714286,
+     "de": 290.5
+    }
+   ]
+  },
+  {
+   "id": 118131716837141,
+   "faixas": [
+    {
+     "nome": "heavy-edm",
+     "titulo": "Heavy EDM",
+     "autor": "LowSociety",
+     "dura": 290,
+     "de": 0
+    },
+    {
+     "nome": "party-sector",
+     "titulo": "Party Sector",
+     "autor": "Joth",
+     "dura": 96.001066,
+     "de": 290.5
+    }
+   ]
+  },
+  {
+   "id": 125574228651484,
+   "faixas": [
+    {
+     "nome": "twisted-edm",
+     "titulo": "Twisted EDM",
+     "autor": "LowSociety",
+     "dura": 290,
+     "de": 0
+    },
+    {
+     "nome": "dawn-of-hope",
+     "titulo": "Dawn of Hope",
+     "autor": "Centurion_of_war",
+     "dura": 96,
+     "de": 290.5
+    }
+   ]
+  },
+  {
+   "id": 92143454697964,
+   "faixas": [
+    {
+     "nome": "currents",
+     "titulo": "Currents",
+     "autor": "tricksntraps",
+     "dura": 270.539501,
+     "de": 0
+    },
+    {
+     "nome": "new-factory",
+     "titulo": "New Factory",
+     "autor": "tricksntraps",
+     "dura": 128.198798,
+     "de": 271.039501
+    }
+   ]
+  },
+  {
+   "id": 103742754542699,
+   "faixas": [
+    {
+     "nome": "jumping-cyborg",
+     "titulo": "Jumping Cyborg",
+     "autor": "tricksntraps",
+     "dura": 260.280159,
+     "de": 0
+    },
+    {
+     "nome": "neural-malfunction",
+     "titulo": "Neural Malfunction",
+     "autor": "vitalezzz",
+     "dura": 152.920068,
+     "de": 260.780159
+    }
+   ]
+  },
+  {
+   "id": 131921706721349,
+   "faixas": [
+    {
+     "nome": "test-subject",
+     "titulo": "Test Subject",
+     "autor": "tricksntraps",
+     "dura": 259.632086,
+     "de": 0
+    },
+    {
+     "nome": "happy-dance",
+     "titulo": "Happy Dance",
+     "autor": "HoliznaCC0",
+     "dura": 151.975034,
+     "de": 260.132086
+    }
+   ]
+  },
+  {
+   "id": 84501276272314,
+   "faixas": [
+    {
+     "nome": "drama",
+     "titulo": "Drama",
+     "autor": "tricksntraps",
+     "dura": 238.211678,
+     "de": 0
+    },
+    {
+     "nome": "city-on-speed",
+     "titulo": "City on Speed",
+     "autor": "section31",
+     "dura": 169.845556,
+     "de": 238.711678
+    }
+   ]
+  },
+  {
+   "id": 125810629145882,
+   "faixas": [
+    {
+     "nome": "the-casino",
+     "titulo": "The Casino",
+     "autor": "tricksntraps",
+     "dura": 216.452041,
+     "de": 0
+    },
+    {
+     "nome": "stomper",
+     "titulo": "Stomper",
+     "autor": "tricksntraps",
+     "dura": 198.142404,
+     "de": 216.952041
+    }
+   ]
+  },
+  {
+   "id": 127525316108572,
+   "faixas": [
+    {
+     "nome": "system-overload",
+     "titulo": "System Overload",
+     "autor": "tricksntraps",
+     "dura": 200.637914,
+     "de": 0
+    },
+    {
+     "nome": "ripped-apart",
+     "titulo": "Ripped Apart",
+     "autor": "tricksntraps",
+     "dura": 195.876531,
+     "de": 201.137914
+    }
+   ]
+  },
+  {
+   "id": 119854110064702,
+   "faixas": [
+    {
+     "nome": "extended",
+     "titulo": "Extended",
+     "autor": "tricksntraps",
+     "dura": 194.907438,
+     "de": 0
+    },
+    {
+     "nome": "psychic",
+     "titulo": "Psychic",
+     "autor": "tricksntraps",
+     "dura": 193.125125,
+     "de": 195.407438
+    }
+   ]
+  },
+  {
+   "id": 89487757554063,
+   "faixas": [
+    {
+     "nome": "espelhar",
+     "titulo": "Espelhar",
+     "autor": "Fupi",
+     "dura": 185.756508,
+     "de": 0
+    },
+    {
+     "nome": "lost-utopia",
+     "titulo": "Lost Utopia",
+     "autor": "tricksntraps",
+     "dura": 183.459025,
+     "de": 186.256508
+    }
+   ]
+  },
+  {
+   "id": 130001853491383,
+   "faixas": [
+    {
+     "nome": "ai-fight",
+     "titulo": "AI Fight",
+     "autor": "tricksntraps",
+     "dura": 265.634921,
+     "de": 0
+    }
+   ]
+  },
+  {
+   "id": 106551411581554,
+   "faixas": [
+    {
+     "nome": "vengeance",
+     "titulo": "Vengeance",
+     "autor": "Of Far Different Nature",
+     "dura": 258.659433,
+     "de": 0
+    }
+   ]
+  },
+  {
+   "id": 104966328464306,
+   "faixas": [
+    {
+     "nome": "logic-or-emotions",
+     "titulo": "Logic or Emotions",
+     "autor": "tricksntraps",
+     "dura": 256.379615,
+     "de": 0
+    }
+   ]
+  },
+  {
+   "id": 77670112244234,
+   "faixas": [
+    {
+     "nome": "ocean-trance",
+     "titulo": "Ocean Trance",
+     "autor": "MintoDog",
+     "dura": 164.569342,
+     "de": 0
+    }
+   ]
+  }
+ ]
+}
