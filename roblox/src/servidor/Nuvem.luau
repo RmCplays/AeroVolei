@@ -77,21 +77,24 @@ function N.codigo(n: number): string
 	for i = 1, n do local k = r:NextInteger(1, #LETRAS); t[i] = string.sub(LETRAS, k, k) end
 	return table.concat(t)
 end
-function N.guardarReplay(r: any, dono: number): string?
+-- so: só quem guardou pode abrir
+function N.guardarReplay(r: any, dono: number, so: boolean): string?
 	if not replays then return nil end
 	local z = EncodingService:Base64Encode(EncodingService:CompressBuffer(r.quadros, Enum.CompressionAlgorithm.Zstd, 9))
-	local v = { mapa = r.mapa, pilotos = r.pilotos, n = r.n, eventos = r.eventos, q = buffer.tostring(z), data = os.time() }
+	local v = { mapa = r.mapa, pilotos = r.pilotos, n = r.n, eventos = r.eventos, q = buffer.tostring(z), data = os.time(), dono = dono, so = so }
 	if #HttpService:JSONEncode(v) > 4_000_000 then return nil end
 	local cod = N.codigo(7)
 	local ok = tentar(3, function() replays:SetAsync(cod, v, { dono }); return true end)
 	return if ok then cod else nil
 end
-function N.lerReplay(cod: string): any
-	if not replays or not string.match(cod, "^[A-Z2-9]+$") or #cod ~= 7 then return nil end
+-- devolve o replay, quem guardou e se é só dessa pessoa
+function N.lerReplay(cod: string): (any, number?, boolean)
+	if not replays or not string.match(cod, "^[A-Z2-9]+$") or #cod ~= 7 then return nil, nil, false end
 	local ok, v: any = tentar(2, function() return (replays:GetAsync(cod)) end)
-	if not ok or type(v) ~= "table" then return nil end
+	if not ok or type(v) ~= "table" then return nil, nil, false end
 	local certo, q = pcall(function() return EncodingService:DecompressBuffer(EncodingService:Base64Decode(buffer.fromstring(v.q)), Enum.CompressionAlgorithm.Zstd) end)
-	return if certo then { mapa = v.mapa, pilotos = v.pilotos, n = v.n, eventos = v.eventos, quadros = q } else nil
+	if not certo then return nil, nil, false end
+	return { mapa = v.mapa, pilotos = v.pilotos, n = v.n, eventos = v.eventos, quadros = q }, v.dono, v.so == true
 end
 
 -- ---------- fila entre servidores ----------

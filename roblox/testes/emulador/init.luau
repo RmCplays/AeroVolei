@@ -367,6 +367,8 @@ local function lado(ehServidor: boolean, jogador: any?): any
 	}
 	-- loja: E.compras guarda as janelas de compra abertas
 	D[servico("MarketplaceService")].m = { PromptProductPurchase = function(_, j, id) table.insert(E.compras, { j = j, id = id, L = L }) end }
+	-- E.semPartilha[id] = true: o Roblox não deixa essa conta trocar conteúdo; "erro": não respondeu
+	D[servico("PolicyService")].m = { GetPolicyInfoForPlayerAsync = function(_, j) tarefas.wait(0.05); local v = E.semPartilha[j.UserId]; if v == "erro" then error("fora do ar") end; return { IsContentSharingAllowed = not v } end }
 	D[servico("SocialService")].m = { CanSendGameInviteAsync = function() tarefas.wait(); return true end, PromptGameInvite = function(_, _, o) L.convite = o.LaunchData end }
 	D[servico("GuiService")].m = { GetGuiInset = function() return Vector2.new(0, 0), Vector2.zero end }
 	L.entrada = { pads = {}, estado = {}, delta = Vector2.zero, botoes = {} }
@@ -433,6 +435,7 @@ E.viagens = {}
 E.amigos = {} :: { [string]: boolean } -- "1-2" = true
 E.ouvintes = {} :: { any }
 E.compras = {} :: { any }
+E.semPartilha = {} :: { [number]: any }
 export type Mundo = any
 function E.servidor(jobId: string?): Mundo
 	local S = lado(true)

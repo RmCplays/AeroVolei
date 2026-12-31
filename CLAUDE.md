@@ -128,6 +128,7 @@ Jogo: https://www.roblox.com/games/88038019697280 (privado por enquanto; número
 - **ESC e Start** sempre abrem o menu do Roblox, não dá para bloquear. Eles só congelam a partida; o menu do jogo é na tecla P ou no clique da alavanca direita (pedido em 31/12/2026).
 - **Malhas esticadas:** o Roblox joga fora ponto que nenhum triângulo usa e mede a caixa de novo, então um ponto solto estica a peça toda (foi o defeito do Magnata, Albatroz e Flecha). `Pacote.usados` (`ferramentas/pagina.js`) limpa isso; o teste `avioes` e a prova conferem o tamanho de cada peça.
 - **Conferir avião com adesivo:** dentro de `roblox/`, `node testes/avioes.mjs saida.png 1-16 40-52 frente,costas` desenha direto dos arquivos do jogo; `node testes/avioes.mjs conferir` conta buracos (pontos em que se vê o avesso; o normal é menos de 60). Peça nova de avião precisa ter as pontas fechadas (`fechar` em `modelos/avioes.js`).
+- **Replay por código** conta como "compartilhar conteúdo" nas regras do Roblox: o servidor só deixa abrir replay de outra pessoa se `IsContentSharingAllowed` valer para a conta (`compartilha`); os próprios continuam abrindo. Mudou isso? Rever o questionário de classificação do jogo.
 - MeshPart com imagem transparente mostra a cor da peça por trás: para transparência usar `SurfaceGui`.
 
 ## Ainda não verificado

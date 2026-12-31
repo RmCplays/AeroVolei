@@ -10,6 +10,7 @@ local function prova(nome: string, f: () -> any)
 end
 local C = SP.StarterPlayerScripts.Cliente
 local Regras = require(RS.Comum.Regras)
+prova("regra de compartilhar", function() return typeof((game:GetService("PolicyService") :: any).GetPolicyInfoForPlayerAsync) end)
 prova("módulos do servidor", function() for _, m in SSS.Servidor:GetChildren() do if m:IsA("ModuleScript") then require(m) end end end)
 prova("simulação de partida", function()
 	local Sim = require(RS.Comum.Sim)
