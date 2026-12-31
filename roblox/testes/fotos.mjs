@@ -77,8 +77,10 @@ await pg.evaluate(() => {
         if (g.fatia) { const [a, b, x, y, q] = g.fatia, w = [b, rw - x, rh - y, a]; S.borderStyle = 'solid'; S.borderWidth = 0; S.borderImage = `url(${c.toDataURL()}) ${w.join(' ')} fill / ${w.map(v => v * q + 'px').join(' ')} stretch`; }
         else { S.backgroundImage = `url(${c.toDataURL()})`; S.backgroundSize = g.recorta ? 'cover' : '100% 100%'; S.backgroundPosition = 'center'; }
       }
-      if (e.pad) { S.border = '2px solid #fff'; S.borderRadius = '50%'; S.color = '#fff'; S.font = '10px R'; S.textAlign = 'center'; S.lineHeight = e.h + 'px'; o.textContent = e.pad.slice(4).replace('Button', ''); }
+      if (e.pad?.startsWith('rbxthumb')) { S.background = `hsl(${+e.pad.match(/id=(\d+)/)[1] * 67} 30% 45%)`; S.color = '#fff'; S.font = '700 11px R'; S.textAlign = 'center'; S.lineHeight = e.h + 'px'; o.textContent = 'foto'; } // a foto da conta só existe no Roblox
+      else if (e.pad) { S.border = '2px solid #fff'; S.borderRadius = '50%'; S.color = '#fff'; S.font = '10px R'; S.textAlign = 'center'; S.lineHeight = e.h + 'px'; o.textContent = e.pad.slice(4).replace('Button', ''); }
       if (e.texto) {
+        e.texto.t = e.texto.t.replaceAll('\uE002', 'R$'); // a moeda do Roblox é uma letra especial da fonte dele
         const t = e.texto, i = document.createElement('div'); S.display = 'flex'; S.alignItems = t.alto === 'Top' ? 'flex-start' : 'center'; S.justifyContent = { Left: 'flex-start', Right: 'flex-end', Center: 'center' }[t.lado];
         i.style.cssText = `font:${t.it ? 'italic ' : ''}${t.peso} ${t.px}px/1.0 ${t.fam},R;color:${t.cor};opacity:${t.a};text-align:${t.lado.toLowerCase()};white-space:${t.quebra ? 'pre-wrap' : 'pre'};${t.quebra ? 'width:100%;line-height:1.15;' : ''}${t.corta ? 'max-width:100%;overflow:hidden;text-overflow:ellipsis;padding:.1em 0;' : ''}${e.traco ? `text-shadow:0 0 3px ${e.traco[0]}, 0 1px 2px ${e.traco[0]}` : ''}`;
         if (t.rico) i.innerHTML = t.t; else i.textContent = t.t; o.append(i);

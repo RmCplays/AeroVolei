@@ -309,7 +309,7 @@ C.avioes = {
 	{ n = "Duas Caudas", d = "Caça de duas caudas e hélices gêmeas", p = 300, eixos = { 1.803, 1.495, 1.823 } },
 	{ n = "Arraia", d = "Asa voadora silenciosa em forma de arraia", p = 300, eixos = { 1.842, 1.448, 1.842 } },
 	{ n = "Flecha", d = "Hélice atrás e asinhas na frente: parece que voa de ré", p = 300, eixos = { 1.754, 1.484, 1.888 } },
-	{ n = "Libélula", d = "Helicóptero ágil, com rotor de verdade", p = 300, eixos = { 1.452, 1.832, 1.848 } },
+	{ n = "Libélula", d = "Helicóptero ágil, com rotor de verdade", p = 300, eixos = { 1.448, 1.842, 1.842 } },
 	{ n = "Óvni", d = "Disco voador recém-chegado, piloto a combinar", p = 300, eixos = { 1.774, 1.475, 1.877 } },
 	{ n = "Foguetão", d = "Foguete de desenho animado, direto para a cortada", p = 300, eixos = { 1.523, 1.673, 1.928 } },
 	{ n = "Órbita", d = "Ônibus espacial aposentado, agora no vôlei", p = 300, eixos = { 1.607, 1.773, 1.724 } },

@@ -7,6 +7,7 @@ local Regras = require(Comum.Regras)
 local Gravacao = require(Comum.Gravacao)
 local Itens = require(Comum.Itens)
 local Fila = require(Comum.Fila)
+local Particulas = require(Comum.Particulas) :: { [string]: number }
 local U = require(script.Parent.UI)
 local Loja = require(script.Parent.Loja)
 local Video = require(script.Parent.Video)
@@ -364,7 +365,7 @@ local function cartao(b: TextButton, aba: string, v: number, w: number, h: numbe
 	elseif aba == "cockpit" then
 		b.BackgroundColor3 = Color3.fromRGB(44, 56, 76)
 		local n = v % 16
-		pedaco(b, (w - 4) / 2, 0.1, 4, 4, "pilotos" .. v // 16 + 1, n % 8 * 64, n // 8 * 128 + 32, 64, 64)
+		pedaco(b, (w - 5.6) / 2, -0.45, 5.6, 5.6, "pilotos" .. v // 16 + 1, n % 8 * 64, n // 8 * 128 + 32, 64, 64)
 		U.texto(b, 0.1, h - 1.75, w - 0.2, 1.6, it.n, { t = 0.88, a = "c", corta = true })
 	elseif aba == "decal" then
 		b.BackgroundColor3 = Color3.fromRGB(58, 71, 92)
@@ -373,7 +374,13 @@ local function cartao(b: TextButton, aba: string, v: number, w: number, h: numbe
 			local n = if v < 45 then v else (v - 45) % 32
 			pedaco(b, (w - 4.4) / 2, 0.2, 4.4, 4.4, if v < 45 then "pinturas" else "loja" .. (v - 45) // 32 + 1, n % 8 * 64, n // 8 * 64, 64, 64)
 		end
-	elseif aba == "turbo" and it.c and #it.c > 1 then degrade(b, it.c, 90)
+	elseif aba == "turbo" and it.c and #it.c > 1 then
+		degrade(b, it.c, 90)
+		local id = it.fx and Particulas[it.fx]
+		if id then
+			local o = U.recorte(b, w / 2 - 1.3, h - 2.7, 2.6, 2.6, nil, 1, 1, 0)
+			o.Image = "rbxassetid://" .. string.format("%.0f", id)
+		end
 	elseif it.c and #it.c > 1 then degrade(b, it.c, if it.t == "camaleao" or it.t == "holo" then 35 else 0)
 	elseif it.h then b.BackgroundColor3 = hex(it.h)
 	else
@@ -577,10 +584,10 @@ function telas.party(c, pai)
 			local lider = p ~= nil and g.id == p.lider
 			local botoes = p ~= nil and manda and g.id ~= eu
 			if lider then U.quadro(q, 0, 0, 0.2, 3.4, U.SOL) end
-			U.texto(q, 3.9, 0.35, m - 4.4 - (if botoes then 11.6 else 0), 1.6, g.nome .. (if g.id == eu then " (você)" else ""), { t = 1.1, p = 700, corta = true })
+			U.texto(q, 3.9, 0.35, m - 4.4 - (if botoes then 13 else 0), 1.6, g.nome .. (if g.id == eu then " (você)" else ""), { t = 1.1, p = 700, corta = true })
 			U.texto(q, 3.9, 1.85, m - 5, 1.1, if g.fora then "Caiu, a vaga está guardada" elseif lider then "Líder: escolhe a partida" elseif p then "Na party" else "Convide amigos para começar", { t = 0.86, cor = if lider then U.SOL else U.CINZA })
 			if botoes then
-				U.botao(c, q, m - 11.5, 0.6, 5.6, 2.2, "Líder", "aba", function() faz("party_lider", g.id) end).ligar(not g.fora)
+				U.botao(c, q, m - 12.9, 0.6, 7, 2.2, "Promover", "aba", function() faz("party_lider", g.id) end).ligar(not g.fora)
 				U.botao(c, q, m - 5.7, 0.6, 5.3, 2.2, "Tirar", "aba", function() faz("party_expulsar", g.id) end)
 			end
 		else U.texto(q, 1, 0, m - 2, 3.4, "Vaga livre", { t = 1, cor = U.CINZA }) end

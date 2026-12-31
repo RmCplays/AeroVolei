@@ -1,4 +1,4 @@
--- Roda dentro do Roblox logo depois de publicar: abre os modelos, monta a quadra, os 10 mapas, os 16 pilotos e todas as telas de verdade.
+-- Roda dentro do Roblox logo depois de publicar: abre os modelos, monta a quadra, os 10 mapas, os aviões, os pilotos, a loja e todas as telas de verdade.
 -- Nada daqui fica salvo no jogo. Devolve o número de problemas.
 local RS, SSS, SP = game:GetService("ReplicatedStorage"), game:GetService("ServerScriptService"), game:GetService("StarterPlayer")
 local problemas = 0
@@ -58,6 +58,37 @@ prova("16 pilotos", function()
 	workspace:BulkMoveTo(ps, cfs, Enum.BulkMoveMode.FireCFrameChanged)
 	return n .. " peças"
 end)
+-- loja: cada avião com três pilotos e pinturas diferentes, até passar por todos os pilotos novos
+local Catalogo, Itens = require(RS.Comum.Catalogo), require(RS.Comum.Itens)
+prova("aviões da loja", function()
+	local tri, pior = 0, 0
+	for i = 0, 47 do
+		local plane = i % #Catalogo.avioes
+		local pintura = { plane = plane, cockpit = i, decal = if i % 3 == 0 then 0 else 44 + i, paint = 17 + i % 37, tips = 18 + i * 5 % 36, ring = 18 + i % 36, turbo = 18 + i % 34 }
+		local a = Aviao.novo({ team = i % 2, meu = false, pintura = pintura, rastros = true, luz = true })
+		local t = os.clock()
+		while not a.pronto and os.clock() - t < 20 do task.wait() end
+		assert(a.pronto and not Malhas.falhou, `avião {plane} não ficou pronto`)
+		pior = math.max(pior, os.clock() - t); tri += #a.pasta:GetChildren()
+		a.destruir()
+		for k in guardados do if string.sub(k, 1, 7) == "pintura" or string.sub(k, 1, 6) == "piloto" then guardados[k] = nil end end
+	end
+	return `48 combinações, a mais demorada levou {math.round(pior * 100) / 100} s, {math.round(tri / 48)} peças por avião`
+end)
+prova("itens à venda", function()
+	local Produtos, Particulas = require(RS.Comum.Produtos) :: any, require(RS.Comum.Particulas) :: any
+	local n, falta = 0, {}
+	for chave in Itens.vendas do if Produtos[chave] then n += 1 else table.insert(falta, chave) end end
+	assert(#falta == 0, "sem produto: " .. table.concat(falta, ", "))
+	local MS = game:GetService("MarketplaceService")
+	for _, chave in { "aviao-16", "aviao-1", "cor-18", "piloto-20", "adesivo-50", "turbo-30" } do
+		local d = MS:GetProductInfoAsync(Produtos[chave], Enum.InfoType.Product)
+		assert(d.PriceInRobux == Itens.vendas[chave].preco, `{chave}: preço {d.PriceInRobux}`)
+	end
+	local fx = 0
+	for _, t in Catalogo.turbos do if t.fx then assert(Particulas[t.fx], "sem partícula " .. t.fx); fx += 1 end end
+	return `{n} itens com preço certo, {fx} turbos com partículas`
+end)
 Mapa = require(C.Mapa)
 local Ceus = require(RS.Comum.Ceus) :: any
 for _, id in Regras.MAPAS do
@@ -85,13 +116,13 @@ prova("telas", function()
 	U.formas(Malhas.imagem)
 	local t = Malhas.baixar("telas")
 	U.nomesIcones = t.h.icones; U.icones = Malhas.imagemDe(t, "icones")
-	Telas.dados.emblemas = Malhas.imagemDe(t, "emblemas"); Telas.dados.pinturas = Malhas.imagemDe(t, "pinturas"); Telas.dados.aulas = t.h.aulas
+	Telas.dados.emblemas = Malhas.imagemDe(t, "emblemas"); Telas.dados.aulas = t.h.aulas
 	Telas.dados.aula = function(i) return Malhas.imagemDe(t, "aula" .. i) end
-	Telas.dados.nomes = Aviao.dados().h.nomes
+	Telas.dados.folha = function(n) return Malhas.imagemDe(t, n) end
 	Hud.montar()
 end)
-for _, x in { "play", "private", "bot", "online", "replays", "tutorial", "options", "custom" } do prova("tela " .. x, function() Telas.abrir(x); return #U.tela:GetDescendants() .. " peças" end) end
-for _, a in { "tips", "ring", "turbo", "cockpit", "decal" } do prova("garagem " .. a, function() Telas.aba = a; Telas.abrir("custom") end) end
+for _, x in { "play", "private", "bot", "online", "party", "replays", "tutorial", "options", "custom" } do prova("tela " .. x, function() Telas.abrir(x); return #U.tela:GetDescendants() .. " peças" end) end
+for _, a in { "plane", "paint", "tips", "ring", "turbo", "cockpit", "decal" } do prova("garagem " .. a, function() Telas.aba = a; Telas.abrir("custom") end) end
 prova("sala, pausa e fila", function()
 	Telas.sala({ cod = "ABCDE", lista = { { nome = "Piloto", team = 0, id = 1 } }, dono = true, jogando = false }); Telas.abrir("lobby"); Telas.sala(nil)
 	Telas.abrir("home"); Telas.fila({ size = 1, n = 1, falta = 0 }); Telas.fila(nil)

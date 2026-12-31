@@ -615,7 +615,7 @@ local function desenhar(dt: number, t: number)
 				giros[i] = giro
 			end
 			lugares[i] = pos * K
-			av.mover(CFrame.new(caber(pos, giro, av.meia) * K) * giro, t, dt, p.boosting == true, p.roll, ps, cfs)
+			av.mover(CFrame.new(caber(pos, giro, av.meia * 1.05) * K) * giro, t, dt, p.boosting == true, p.roll, ps, cfs)
 		end
 	end
 	if vitrine then

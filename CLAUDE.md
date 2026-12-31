@@ -105,12 +105,19 @@ Se a sessão só puder enviar para outro branch, abrir um pull request e avisar 
 
 ## Versão Roblox (`roblox/`)
 
-Pedido em 31/12/2026: o jogo inteiro também no Roblox, publicado sozinho. As duas versões têm código separado: **novidade no jogo vai nas duas**, salvo se o RmC disser o contrário.
+Pedido em 31/12/2026: o jogo inteiro também no Roblox, publicado sozinho. As duas versões têm código separado: **novidade no jogo vai nas duas**, salvo se o RmC disser o contrário. **Itens pagos e aviões novos ficam só no Roblox** (decisão dele em 31/12/2026); o navegador continua com o que tem, grátis.
 Jogo: https://www.roblox.com/games/88038019697280 (privado por enquanto; números em `lugar.json`). A chave fica só no GitHub Secrets, `ROBLOX_API_KEY`: nunca pedir no chat nem imprimir.
 
 - **Publicar:** subir `R.VERSAO` em `src/comum/Regras.luau` (numeração própria) e enviar para a `main`. `.github/workflows/roblox.yml` testa, envia sons que faltam, publica e roda `ferramentas/prova.luau` dentro do Roblox. Conferir a execução do Actions e o registro dela.
-- **Testar:** dentro de `roblox/`: `lune run testes/rodar` (`comum`, `sim`, `partida`, `cliente` sozinhos também). `cliente` roda servidor e jogadores de verdade no `testes/emulador`, com rede ruim. Imagens: `lune run testes/cenas [nome]` e `node testes/fotos.mjs [nome]` (letras do Roblox em `FONTES`, dos pacotes npm `@fontsource/roboto` e `roboto-condensed` 6.0.1). O emulador imita o Roblox, não substitui jogar nele.
+- **Testar:** dentro de `roblox/`: `lune run testes/rodar` (`comum`, `sim`, `partida`, `cliente`, `loja`, `party`, `avioes` sozinhos também). `cliente` roda servidor e jogadores de verdade no `testes/emulador`, com rede ruim. Imagens: `lune run testes/cenas [nome]` e `node testes/fotos.mjs [nome]` (letras do Roblox em `FONTES`, dos pacotes npm `@fontsource/roboto` e `roboto-condensed` 6.0.1). O emulador imita o Roblox, não substitui jogar nele.
 - **Modelos:** `dados/` é gerado do navegador (aviões, pinturas, mapas, desenhos dos menus) por `npm run roblox:modelos`. Mudou `skins`, `liveries`, `maps`, `cenario` ou `court`? Rodar de novo. O jogo monta as malhas no aparelho de quem joga (EditableMesh), porque a publicação automática não aceita malhas prontas; depende de "Permitir malha / Imagem de APIs" ligado no jogo. Sem isso aparece uma versão de peças simples.
+- **Loja (pedido em 31/12/2026):** 206 itens pagos, de 50 a 300 Robux conforme o quanto o item é maneiro, 15 aviões a 300 e o jato militar a 500. O que já existia continua grátis. Tudo serve em todo avião. São só aparência: a hitbox acompanha o formato de cada avião, mas o tamanho total é igual para todos (`eixos`, conferido no teste), para ninguém ganhar vantagem pagando.
+  - Itens novos: `modelos/` (aviões, pilotos, pinturas, cores, turbos e partículas, em código do navegador; `node modelos/ver.mjs` mostra). Colocar **sempre no fim** das listas, porque o número do item é a chave da compra de quem já pagou. Depois `npm run roblox:modelos`, que gera `Catalogo.luau`.
+  - `ferramentas/loja.mjs` cria os itens à venda no Actions. `produtos.json` e `particulas.json` guardam os números: não apagar.
+  - Compra: `servidor/Vendas.luau` só confirma ao Roblox depois de gravar na conta (`itens_v1`), senão a pessoa pagaria sem receber. O servidor troca pelo padrão o que a pessoa não comprou (`Itens.soMeus`), o aparelho não decide nada. O dono do jogo usa tudo sem pagar.
+  - Experimentar na garagem (`Telas.prova`) nunca é guardado nem vai para a partida.
+- **Party (pedido em 31/12/2026):** como no Rocket League, até 6. Só o líder procura, qualquer um cancela, todos no mesmo time; a fila só aceita modos em que a party cabe (2: 2v2 e 3v3; 3: 3v3; 4 a 6: partida privada). `servidor/Party.luau`; `Fila.montar` divide os times sem separar party. Quem cai tem 3 minutos de vaga guardada. Ao mudar de servidor, a party viaja junta e se refaz com o que ficou na nuvem.
+- O desenho do avião chega para dentro perto de parede, chão e rede (`caber` em `init.client.luau`), para nenhuma asa atravessar; a física não muda.
 - `src/comum`: física, regras, bots, partida, fila, formato dos pacotes de rede. `sim` compara a física com a do navegador (`sim-ref`). `src/servidor`: partidas, fila, salas, pontos (DataStore), servidores (MemoryStore). `src/cliente`: tela, câmera, controles, som; `init.client.luau` junta tudo.
 - O servidor decide a partida; o aparelho só adianta o próprio avião e a bola (`Sim.prever`). Mudou o formato em `Estado.luau`? Trocar `R.PROTOCOLO`.
 - **Sons:** o Roblox aceita 10 áudios por mês (100 com conta verificada). `ferramentas/sons.mjs` junta as músicas em blocos de 7 minutos e envia o que couber; o resto vai nas publicações seguintes. `sons.json` guarda o que já foi: não apagar.
@@ -123,7 +130,7 @@ Jogo: https://www.roblox.com/games/88038019697280 (privado por enquanto; número
 
 ## Ainda não verificado
 
-- Roblox: ninguém jogou ainda num aparelho de verdade. Desempenho, luz, sons, celular, controle, fila entre servidores e volta à partida dependem do retorno do RmC.
+- Roblox: desempenho, sons, celular, controle, fila entre servidores e volta à partida dependem do retorno do RmC. Compra com Robux de verdade, convite entre amigos e party mudando de servidor só foram testados no simulador.
 
 - Online, fila e reconexão só foram testados em servidor local, nunca pela internet; a queda de internet foi simulada na página (`REDE` em `tests/lib.mjs`). Em redes que bloqueiam conexão direta pode falhar (não há servidor TURN próprio).
 - Controles foram testados só com simulação, nunca com um aparelho de verdade: vibração, Bluetooth e modelos fora do padrão dependem do retorno do RmC. O código da sala ainda pede teclado.
