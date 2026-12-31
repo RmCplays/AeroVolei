@@ -9,7 +9,7 @@ function F.cabe(party: number, size: number): boolean return party <= size end
 function F.marcar(n: number, size: number, comeca: number?, agora: number): number?
 	if n < 2 then return nil end
 	local c = comeca or agora + 15
-	return if n >= size * 2 then math.min(c, agora + 3) else c
+	return if n >= size * 2 then agora else c -- completou: começa na hora
 end
 -- grupos: tamanho de cada party (1 = sozinho), por ordem de chegada. Escolhe quem joga e de que lado: enche ao máximo os
 -- dois times (va e vb são as vagas de cada um), equilibra e dá preferência a quem chegou antes.
@@ -39,15 +39,44 @@ function F.montar(grupos: { number }, va: number, vb: number): ({ [number]: numb
 	tenta(1, 0, 0, 0)
 	return melhor, ma, mb
 end
--- anúncio da fila entre servidores. a e b: vagas de cada time. velho: o que está escrito; devolve o que escrever e para qual servidor ir
-export type Anuncio = { j: string, t: number, a: number, b: number }
-function F.anuncio(velho: Anuncio?, eu: string, meus: { number }, a: number, b: number, agora: number): (Anuncio?, string?)
-	if velho and velho.j ~= eu and agora - velho.t < 12 then
-		-- só vai se todos daqui couberem lá
-		local quem, na, nb = F.montar(meus, velho.a, velho.b)
-		for i = 1, #meus do if not quem[i] then return nil, nil end end
-		return { j = velho.j, t = velho.t, a = velho.a - na, b = velho.b - nb }, velho.j
+-- ---------- anúncios entre servidores (quem usa é Busca) ----------
+-- h: desde quando esse servidor espera. a e b: vagas de cada time. r: quem reservou lugar e está viajando para lá
+export type Reserva = { l: number, n: number, t: number }
+export type Anuncio = { h: number, a: number, b: number, r: { [string]: Reserva } }
+local VIAGEM = 20 -- segundos que a vaga fica guardada para quem está viajando
+function F.livres(v: Anuncio): (number, number)
+	local a, b = v.a, v.b
+	for _, x in v.r do if x.l == 0 then a -= x.n else b -= x.n end end
+	return math.max(0, a), math.max(0, b)
+end
+-- as reservas que ainda valem: quem já chegou ou demorou demais sai da lista
+function F.reservas(v: Anuncio?, hoje: number, cheguei: (string) -> boolean): { [string]: Reserva }
+	local r = {}
+	if v then for id, x in v.r do if hoje - x.t < VIAGEM and not cheguei(id) then r[id] = x end end end
+	return r
+end
+-- reserva n lugares juntos, no time com mais vagas. nil = não cabe
+function F.ocupar(v: Anuncio, id: string, n: number, hoje: number): Anuncio?
+	local a, b = F.livres(v)
+	if math.max(a, b) < n then return nil end
+	local r = table.clone(v.r)
+	r[id] = { l = if a > b then 0 else 1, n = n, t = hoje }
+	return { h = v.h, a = v.a, b = v.b, r = r }
+end
+-- servidores onde o grupo cabe, na ordem em que vale tentar: primeiro os que estão mais perto de completar.
+-- Entre iguais é sorteado, para não irem todos na mesma vaga
+function F.escolher(lista: { { key: string, value: Anuncio } }, eu: string, n: number): { string }
+	local l: { { k: string, f: number } } = {}
+	for _, x in lista do
+		local v = x.value
+		if x.key ~= eu and type(v) == "table" and type(v.r) == "table" then
+			local a, b = F.livres(v)
+			if math.max(a, b) >= n then table.insert(l, { k = x.key, f = a + b + math.random() * 0.9 }) end
+		end
 	end
-	return { j = eu, t = agora, a = a, b = b }, nil
+	table.sort(l, function(x: { k: string, f: number }, y: { k: string, f: number }): boolean return x.f < y.f end)
+	local s = {}
+	for i, x in l do s[i] = x.k end
+	return s
 end
 return F

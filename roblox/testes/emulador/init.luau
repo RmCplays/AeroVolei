@@ -72,7 +72,7 @@ local EXTRA: { [string]: { [string]: any } } = {
 	Camera = { ViewportSize = Vector2.new(1920, 1080) }, ScreenGui = { ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets, AbsoluteSize = Vector2.zero, AbsolutePosition = Vector2.zero }, SurfaceGui = {}, RemoteFunction = { OnServerInvoke = NADA }, TeleportOptions = { ServerInstanceId = "" },
 	UserInputService = { MouseBehavior = Enum.MouseBehavior.Default, MouseIconEnabled = true, MouseEnabled = true, KeyboardEnabled = true, TouchEnabled = false, GamepadEnabled = false },
 	GuiService = { AutoSelectGuiEnabled = true, GuiNavigationEnabled = true, TouchControlsEnabled = true, MenuIsOpen = false },
-	Players = { LocalPlayer = NADA, CharacterAutoLoads = true }, ParticleEmitter = { ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward, Shape = Enum.ParticleEmitterShape.Box, ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume },
+	Players = { LocalPlayer = NADA, CharacterAutoLoads = true, MaxPlayers = 100 }, ParticleEmitter = { ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward, Shape = Enum.ParticleEmitterShape.Box, ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume },
 	Player = { UserId = 0, DisplayName = "" }, Terrain = { WaterColor = RB.Color3.new(), WaterTransparency = 0, WaterReflectance = 0, WaterWaveSize = 0, WaterWaveSpeed = 0 },
 	DataModel = { JobId = "", PrivateServerId = "", PlaceId = 0, PlaceVersion = 0, GameId = 0, CreatorId = 0 }, ExperienceInviteOptions = { LaunchData = "" }, MarketplaceService = { ProcessReceipt = NADA }, Workspace = { CurrentCamera = NADA, Terrain = NADA }, ScrollingFrame = { AbsoluteCanvasSize = Vector2.zero, AbsoluteWindowSize = Vector2.zero }, UIStroke = {}, Lighting = { ClockTime = 14, GeographicLatitude = 41, OutdoorAmbient = RB.Color3.new(0.5, 0.5, 0.5) },
 }
@@ -237,6 +237,25 @@ local function loja(nome: string): any
 	}
 end
 
+-- mapa ordenado: vence no prazo e guarda a posição de cada item
+local function ordenado(nome: string): any
+	nuvem[nome] = nuvem[nome] or {}
+	local t = nuvem[nome]
+	local function rede() tarefas.wait(0.05); if E.nuvemFora then error("502: fora do ar") end; for k, x in t do if E.agora > x.ate then t[k] = nil end end end
+	return {
+		UpdateAsync = function(_, k, f, dura) rede(); local x = t[k]; local v, sk = f(x and guarda(x.v), x and x.sk); if v == nil then return nil end; t[k] = { v = guarda(v), sk = sk, ate = E.agora + dura }; return guarda(v), sk end,
+		RemoveAsync = function(_, k) rede(); t[k] = nil end,
+		GetRangeAsync = function(_, _, n, _, ate)
+			rede()
+			local l = {}
+			for k, x in t do if not ate or x.sk < ate.sortKey then table.insert(l, { key = k, value = guarda(x.v), sortKey = x.sk }) end end
+			table.sort(l, function(a, b) return a.sortKey < b.sortKey end)
+			while #l > n do table.remove(l) end
+			return l
+		end,
+	}
+end
+
 -- ---------- malhas e imagens ----------
 E.contas = { malhas = 0, triangulos = 0, imagens = 0, abertas = 0 }
 E.semMalhas = false
@@ -347,7 +366,7 @@ local function lado(ehServidor: boolean, jogador: any?): any
 		DecompressBuffer = function(_, b) return buffer.fromstring(serde.decompress("zstd" :: any, buffer.tostring(b))) end,
 	}
 	D[servico("DataStoreService")].m = { GetDataStore = function(_, n) return loja(n) end }
-	D[servico("MemoryStoreService")].m = { GetHashMap = function(_, n) return loja("mem_" .. n) end }
+	D[servico("MemoryStoreService")].m = { GetHashMap = function(_, n) return loja("mem_" .. n) end, GetSortedMap = function(_, n) return ordenado("ord_" .. n) end }
 	D[servico("AssetService")].m = Assets
 	D[servico("ContentProvider")].m = { PreloadAsync = function() end }
 	D[servico("HapticService")].m = { IsVibrationSupported = function() return true end, SetMotor = function(_, _, _, v) L.motor = v end }

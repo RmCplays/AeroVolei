@@ -7,7 +7,7 @@ local TeleportService = game:GetService("TeleportService")
 local EncodingService = game:GetService("EncodingService")
 local HttpService = game:GetService("HttpService")
 local Regras = require(game:GetService("ReplicatedStorage").Comum.Regras)
-local Fila = require(game:GetService("ReplicatedStorage").Comum.Fila)
+local Busca = require(game:GetService("ReplicatedStorage").Comum.Busca)
 local N = {}
 
 local function tentar<T>(vezes: number, f: () -> T): (boolean, T?)
@@ -27,7 +27,7 @@ local function mapa(nome: string): MemoryStoreHashMap?
 	local ok, r = pcall(function() return MemoryStoreService:GetHashMap(nome .. "_" .. Regras.PROTOCOLO) end)
 	return if ok then r else nil
 end
-local filas: any, salas: any, voltas: any, parties: any = mapa("filas"), mapa("salas"), mapa("voltas"), mapa("parties")
+local salas: any, voltas: any, parties: any = mapa("salas"), mapa("voltas"), mapa("parties")
 N.publico = game.JobId ~= "" and game.PrivateServerId == "" -- servidor comum: entra na fila entre servidores
 
 -- ---------- pontos da fila ----------
@@ -101,26 +101,28 @@ function N.lerReplay(cod: string): (any, number?)
 end
 
 -- ---------- fila entre servidores ----------
--- devolve para qual servidor os jogadores que esperam aqui devem ir, se já houver outro juntando gente
-function N.anunciarFila(size: number, meus: { number }, a: number, b: number): string?
-	if not N.publico or not filas then return nil end
-	local vai: string? = nil
-	pcall(function()
-		filas:UpdateAsync("fila-" .. size, function(velho: any)
-			local novo, para = Fila.anuncio(velho, game.JobId, meus, a, b, os.time())
-			vai = para
-			return novo
-		end, 45)
-	end)
-	return vai
+-- um mapa ordenado por modo; o que cada servidor escreve e quando está em Comum/Busca
+local ordenados: { [number]: any } = {}
+if N.publico then
+	for size = 1, 3 do
+		local ok, r = pcall(function() return MemoryStoreService:GetSortedMap(`busca_{size}_{Regras.PROTOCOLO}`) end)
+		if ok then ordenados[size] = r end
+	end
 end
-function N.retirarFila(size: number)
-	if not N.publico or not filas then return end
-	pcall(function()
-		filas:UpdateAsync("fila-" .. size, function(velho: any)
-			return if velho and velho.j == game.JobId then { j = game.JobId, t = 0, a = 0, b = 0 } else nil
-		end, 45)
-	end)
+function N.fila(size: number): Busca.Nuvem?
+	local m = ordenados[size]
+	if not m then return nil end
+	return {
+		mudar = function(chave, f, dura)
+			local ok, v = pcall(function() return (m:UpdateAsync(chave, f, dura)) end)
+			return if ok then v else nil
+		end,
+		ler = function(n, ate)
+			local ok, l = pcall(function() return m:GetRangeAsync(Enum.SortDirection.Ascending, n, nil, { sortKey = ate }) end)
+			return if ok then l else nil
+		end,
+		apagar = function(chave) pcall(function() m:RemoveAsync(chave) end) end,
+	}
 end
 
 -- ---------- salas por código e volta à partida ----------

@@ -8,6 +8,7 @@ local function prova(nome: string, f: () -> any)
 	if not ok then problemas += 1 end
 	print(`{if ok then "ok  " else "ERRO"} {nome} ({math.round((os.clock() - t) * 10) / 10} s) {if r ~= nil then tostring(r) else ""}`)
 end
+local ES, HS = game:GetService("EncodingService"), game:GetService("HttpService")
 local C = SP.StarterPlayerScripts.Cliente
 local Regras = require(RS.Comum.Regras)
 prova("módulos do servidor", function() for _, m in SSS.Servidor:GetChildren() do if m:IsA("ModuleScript") then require(m) end end end)
@@ -18,9 +19,45 @@ prova("simulação de partida", function()
 	for _ = 1, 3600 do Sim.step(g, 1 / 60, {}) end
 	return `1 minuto de 3 contra 3 custa {math.round((os.clock() - t) * 1000)} ms, placar {g.score[1]} x {g.score[2]}`
 end)
+prova("servidor cheio", function()
+	-- 200 pessoas: 100 partidas de 1 contra 1, ou 34 de 3 contra 3 com bots, com o que é enviado a cada uma
+	local Sim, Estado = require(RS.Comum.Sim), require(RS.Comum.Estado)
+	local r = {}
+	for _, x in { { 1, 100 }, { 3, 34 } } do
+		local l = {}
+		for i = 1, x[2] do l[i] = Sim.makeGame({ size = x[1], target = 7, diff = 1, touchRule = true }) end
+		local pior, t = 0, os.clock()
+		for q = 1, 600 do
+			local t1 = os.clock()
+			for i, g in l do
+				Sim.step(g, 1 / 60, {}); table.clear(g.events)
+				if q % 2 == 0 then local b = Estado.escrever(g, i, q, 0, false); for _ = 1, x[1] * 2 do buffer.copy(buffer.create(buffer.len(b)), 0, b) end end
+			end
+			pior = math.max(pior, os.clock() - t1)
+			if q % 60 == 0 then task.wait() end
+		end
+		local media = (os.clock() - t) / 600 * 1000
+		assert(media < 8, `pesado demais: {media} ms por quadro`)
+		table.insert(r, `{x[2]} partidas de {x[1]}v{x[1]}: {math.round((media) * 100) / 100} ms por quadro (pior {math.round(pior * 10000) / 10})`)
+	end
+	return table.concat(r, "; ") .. " de 16,7 disponíveis"
+end)
+prova("busca entre servidores", function()
+	-- a nuvem de verdade: anuncia, lê na ordem, reserva uma vaga e apaga
+	local m = game:GetService("MemoryStoreService"):GetSortedMap("busca_prova")
+	local Fila = require(RS.Comum.Fila)
+	m:UpdateAsync("A", function() return { h = 5, a = 0, b = 1, r = {} }, 5 end, 30)
+	m:UpdateAsync("B", function() return { h = 9, a = 0, b = 1, r = {} }, 9 end, 30)
+	local l = m:GetRangeAsync(Enum.SortDirection.Ascending, 12, nil, { sortKey = 9 })
+	assert(#l == 1 and l[1].key == "A" and l[1].value.b == 1, "leitura errada: " .. HS:JSONEncode(l))
+	local v = m:UpdateAsync("A", function(velho) local n = Fila.ocupar(velho, "7", 1, 100); return n, 1e9 + 5 end, 30)
+	assert(v and v.r["7"].n == 1, "não reservou")
+	assert(m:UpdateAsync("A", function(velho) local n = Fila.ocupar(velho, "8", 1, 100); return n, n and 5 end, 30) == nil, "deu a mesma vaga a dois")
+	m:RemoveAsync("A"); m:RemoveAsync("B")
+	return "reserva única confirmada"
+end)
 local Malhas = require(C.Malhas)
 local Pacotes, Pacote = require(SSS.Servidor.Pacotes), require(RS.Comum.Pacote)
-local ES, HS = game:GetService("EncodingService"), game:GetService("HttpService")
 local guardados = {}
 Malhas.fatia = 0.05
 Malhas.baixar = function(nome, passo)

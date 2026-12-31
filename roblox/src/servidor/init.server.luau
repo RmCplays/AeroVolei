@@ -11,6 +11,7 @@ local Estado = require(Comum.Estado)
 local Gravacao = require(Comum.Gravacao)
 local Partida = require(Comum.Partida)
 local Fila = require(Comum.Fila)
+local Busca = require(Comum.Busca)
 local Rede = require(Comum.Rede)
 local Nuvem = require(script.Nuvem)
 local Pacotes = require(script.Pacotes)
@@ -27,7 +28,7 @@ type Pessoa = {
 	player: Player, id: number, nome: string, pontos: Nuvem.Pontos?, prefs: any, prefsLidas: boolean, sujas: boolean,
 	fila: number?, indo: number?, sala: Sala?, partida: Partida.Partida?, volta: Nuvem.Volta?,
 	gasto: { [string]: { t: number, n: number } }, guardou: number,
-	naFila: number,
+	naFila: number, viajaEm: number, -- quando entrou na fila e a partir de quando vale procurar em outros servidores
 	itens: Vendas.Meus?, dono: boolean, solo: boolean, -- itens comprados (nil = ainda não lidos); dono do jogo pode ligar o uso grátis; solo: jogando sozinho no aparelho
 }
 local pessoas: { [Player]: Pessoa } = {}
@@ -148,7 +149,8 @@ end)
 
 -- ---------- fila ----------
 local comecaEm: { [number]: number } = {}
-local anuncia: { [number]: boolean } = {}
+local buscas: { [number]: Busca.Busca } = {}
+for size = 1, 3 do local n = Nuvem.fila(size); if n then buscas[size] = Busca.nova(game.JobId, n) end end
 local function sairDaFila(s: Pessoa)
 	if s.fila then s.fila = nil; s.indo = nil; avisar(s, "fila", nil) end
 end
@@ -176,47 +178,62 @@ local function esperando(size: number): ({ { Pessoa } }, number)
 	end
 	return l, n
 end
+-- procura em outros servidores para quem não achou ninguém aqui, e recebe quem vem de lá
+local function buscar(b: Busca.Busca, size: number, l: { { Pessoa } }, na: number, nb: number, quando: number?, agora: number)
+	local gr = l[1]
+	local function quer(): boolean
+		for _, s in gr do if s.fila ~= size or s.partida or s.indo or not s.player.Parent then return false end end
+		return true
+	end
+	Busca.cuidar(b, {
+		agora = agora, hoje = os.time(), a = size - na, b = size - nb,
+		aceita = #Players:GetPlayers() + b.vindo < Players.MaxPlayers - 3 and (quando == nil or quando - agora > 8),
+		viaja = if #l == 1 and agora >= gr[1].viajaEm then { id = gr[1].id, n = #gr } else nil, -- com dois grupos já há partida aqui
+		cheguei = function(id) return Players:GetPlayerByUserId(tonumber(id) or 0) ~= nil end,
+		quer = quer,
+		levar = function(la)
+			-- a party viaja num grupo só, com o código dela junto
+			local quem: { Player } = {}
+			local p = Party.de(gr[1].id)
+			for _, s in gr do s.indo = relogio(); table.insert(quem, s.player); avisar(s, "aviso", "Achei gente em outro servidor. Indo para lá…") end
+			local foi = Nuvem.levar(quem, la, { fila = size, party = if p then p.cod else nil })
+			if not foi then for _, s in gr do s.indo = nil; s.viajaEm = relogio() + 5 end elseif p then p.viaja = relogio() + 20 end
+			return foi
+		end,
+	})
+end
 task.spawn(function()
 	local volta = 0
 	while true do
-		task.wait(0.5)
+		task.wait(0.25)
 		volta += 1
 		local agora = relogio()
 		for _, s in pessoas do if s.indo and agora - s.indo > 20 then s.indo = nil end end -- a troca de servidor não aconteceu: espera aqui mesmo
 		for size = 1, 3 do
-			local l, n = esperando(size)
-			local grupos = {}
-			for i, gr in l do grupos[i] = #gr end
-			local lado, na, nb = Fila.montar(grupos, size, size)
-			local quando = Fila.marcar(if na > 0 and nb > 0 then na + nb else 0, size, comecaEm[size], agora)
-			comecaEm[size] = quando :: any
-			if quando and agora >= quando then
+			local b = buscas[size]
+			local l, n, na, nb, quando = {} :: { { Pessoa } }, 0, 0, 0, nil :: number?
+			for _ = 1, 40 do -- com muita gente começam várias partidas na mesma volta
+				l, n = esperando(size)
+				local grupos = {}
+				for i, gr in l do grupos[i] = #gr end
+				local lado
+				lado, na, nb = Fila.montar(grupos, size, size)
+				quando = Fila.marcar(if na > 0 and nb > 0 then na + nb else 0, size, comecaEm[size], agora)
+				comecaEm[size] = quando :: any
+				-- espera um pouco mais por quem já está vindo de outro servidor
+				if not quando or agora < quando or (na + nb < size * 2 and b and b.vindo > 0 and agora < quando + 8) then break end
 				comecaEm[size] = nil :: any
 				local gente = {}
 				for i, gr in l do if lado[i] then for _, s in gr do table.insert(gente, { s = s, team = lado[i] }) end end end
 				criarPartida(gente, Regras.sortearMapa("random"), size, 7, 1, true, true, true)
-				if anuncia[size] then anuncia[size] = false; task.spawn(Nuvem.retirarFila, size) end
-			else
-				for _, gr in l do for _, s in gr do avisar(s, "fila", { size = size, n = n, falta = if quando then math.max(1, math.ceil(quando - agora)) else 0 }) end end
-				if volta % 6 == 0 then
-					if n > 0 and na + nb < size * 2 and (#l == 1 or anuncia[size]) then
-						anuncia[size] = true
-						task.spawn(function()
-							local vai = Nuvem.anunciarFila(size, grupos, size - na, size - nb)
-							if not vai then return end
-							anuncia[size] = false
-							-- cada party viaja num grupo só, com o código dela junto
-							for _, gr in l do
-								local quem: { Player } = {}
-								local p = Party.de(gr[1].id)
-								for _, s in gr do if s.fila == size and not s.partida and s.player.Parent then s.indo = relogio(); table.insert(quem, s.player); avisar(s, "aviso", "Achei gente em outro servidor. Indo para lá…") end end
-								if not Nuvem.levar(quem, vai, { fila = size, party = if p then p.cod else nil }) then for _, s in gr do s.indo = nil end elseif p then p.viaja = relogio() + 20 end
-							end
-						end)
-					elseif n == 0 and anuncia[size] then
-						anuncia[size] = false; task.spawn(Nuvem.retirarFila, size)
-					end
-				end
+			end
+			if volta % 2 == 0 then for _, gr in l do for _, s in gr do avisar(s, "fila", { size = size, n = n, falta = if quando then math.max(1, math.ceil(quando - agora)) else 0 }) end end end
+			if b and not b.ocupado then
+				if n == 0 then if b.hora then task.spawn(Busca.sair, b) end
+				elseif agora >= b.prox then task.spawn(function()
+						local ok, e = pcall(buscar, b, size, l, na, nb, quando, agora)
+						if not ok then warn("[Fila]", e); b.ocupado = false; b.prox = relogio() + 5 end
+					end) end
 			end
 		end
 	end
@@ -320,12 +337,14 @@ local function sairDaPartida(s: Pessoa)
 		p:saiu(s.id, nil, relogio())
 	end
 end
-local function procurar(s: Pessoa, size: number)
+local function procurar(s: Pessoa, size: number, veio: boolean?)
 	local l = turma(s)
 	if not l then avisar(s, "fila", nil); return end
 	if not Fila.cabe(#l, size) then avisar(s, "fila", nil); avisar(s, "erro", `A party tem {#l} jogadores e não cabe no {size}v{size}.`); return end
 	local agora = relogio()
-	for _, x in l do x.fila = size; x.naFila = agora; if x ~= s then avisar(x, "fila", { size = size, n = #l, falta = 0 }) end end
+	-- mudar de servidor leva uns segundos: num servidor cheio compensa esperar mais um pouco por alguém daqui
+	local paciencia = math.clamp(#Players:GetPlayers() / 12, 1, 6)
+	for _, x in l do x.fila = size; x.naFila = if veio then agora - 30 else agora; x.viajaEm = agora + paciencia; if x ~= s then avisar(x, "fila", { size = size, n = #l, falta = 0 }) end end
 end
 Party.comecarFila = function(p, size) local s = porId(p.lider); if s then procurar(s, size) end end
 Party.ouvir()
@@ -461,7 +480,7 @@ local function chegou(player: Player)
 	if pessoas[player] then return end
 	local s: Pessoa = { player = player, id = player.UserId, nome = player.DisplayName, pontos = nil, prefs = nil, prefsLidas = false, sujas = false,
 		fila = nil, indo = nil, sala = nil, partida = nil, volta = nil, gasto = {}, guardou = -99,
-		itens = nil, dono = player.UserId == game.CreatorId, solo = false, naFila = 0 }
+		itens = nil, dono = player.UserId == game.CreatorId, solo = false, naFila = 0, viajaEm = 0 }
 	pessoas[player] = s
 	nomesVistos[s.nome] = true
 	task.spawn(function() s.pontos = Nuvem.lerPontos(s.id); if player.Parent then mandarPontos(s) end end)
@@ -488,7 +507,7 @@ local function chegou(player: Player)
 	if convite and not cod and not ida.voltar and livre(s) then task.spawn(pedidos.party_entrar, s, convite) end
 	if ida.voltar then oferecerVolta(s, true)
 	elseif type(ida.sala) == "string" and livre(s) then entrarNaSala(s, ida.sala, true)
-	elseif fila and livre(s) then if not Party.de(s.id) then procurar(s, fila) end -- a party recomeça a fila quando todos chegarem
+	elseif fila and livre(s) then if not Party.de(s.id) then procurar(s, fila, true) end -- a party recomeça a fila quando todos chegarem
 	else oferecerVolta(s, false) end
 end
 local function guardarPrefs(s: Pessoa)
@@ -533,7 +552,7 @@ game:BindToClose(function()
 	for _, p in partidas do
 		if p.mm and not p.acabou then for _, v in p.vagas do if v.fora and not v.julgado then v.julgado = true; fazer(Nuvem.resultado, v.userId, false); fazer(Nuvem.apagarVolta, v.userId) end end end
 	end
-	for size = 1, 3 do if anuncia[size] then fazer(Nuvem.retirarFila, size) end end
+	for _, b in buscas do fazer(Busca.sair, b) end
 	for cod in salas do fazer(Nuvem.retirarSala, cod) end
 	for _, s in pessoas do fazer(guardarPrefs, s) end
 	local t = os.clock()

@@ -50,13 +50,14 @@ return function(ok)
 	p = nova(3, 1, false, { bots = false }).p; ok(#p.g.planes == 1 and p.g.cfg.target == 99 and p.vagas[1].pid == 1, "sala sem bots e sozinho vira treino")
 
 	-- fila
-	ok(Fila.marcar(1, 1, nil, 0) == nil and Fila.marcar(2, 1, nil, 0) == 3 and Fila.marcar(2, 2, nil, 0) == 15 and Fila.marcar(3, 2, 15, 5) == 15 and Fila.marcar(4, 2, 15, 5) == 8 and Fila.marcar(1, 2, 15, 5) == nil, "tempos da fila")
-	local a, para = Fila.anuncio(nil, "A", { 1 }, 2, 3, 100); ok(a.j == "A" and a.a == 2 and a.b == 3 and not para, "primeiro servidor anuncia a fila")
-	local b, vai = Fila.anuncio(a, "B", { 1 }, 2, 3, 105); ok(vai == "A" and b.a + b.b == 4 and b.j == "A", "segundo servidor manda o jogador para o primeiro")
-	b, vai = Fila.anuncio(a, "B", { 3 }, 0, 3, 105); ok(vai == "A" and b.b == 0 and b.a == 2, "a party de 3 vai para o lado que tem 3 vagas")
-	b, vai = Fila.anuncio({ j = "A", t = 100, a = 1, b = 1 }, "B", { 2 }, 0, 2, 105); ok(b == nil and vai == nil, "a party nunca é separada para caber")
-	b, vai = Fila.anuncio({ j = "A", t = 100, a = 0, b = 0 }, "B", { 1 }, 1, 2, 105); ok(b == nil and vai == nil, "não manda para fila sem vaga")
-	b, vai = Fila.anuncio({ j = "A", t = 100, a = 1, b = 2 }, "B", { 1 }, 1, 2, 120); ok(b.j == "B" and vai == nil, "anúncio velho é trocado")
+	ok(Fila.marcar(1, 1, nil, 0) == nil and Fila.marcar(2, 1, nil, 0) == 0 and Fila.marcar(2, 2, nil, 0) == 15 and Fila.marcar(3, 2, 15, 5) == 15 and Fila.marcar(4, 2, 15, 5) == 5 and Fila.marcar(1, 2, 15, 5) == nil, "tempos da fila")
+	local v = { h = 1, a = 2, b = 3, r = {} }
+	local o = Fila.ocupar(v, "7", 3, 100); ok(o and o.r["7"].l == 1 and select(2, Fila.livres(o)) == 0 and next(v.r) == nil, "a party de 3 vai para o lado que tem 3 vagas")
+	ok(Fila.ocupar({ h = 1, a = 1, b = 1, r = {} }, "7", 2, 100) == nil, "a party nunca é separada para caber")
+	ok(Fila.ocupar(Fila.ocupar({ h = 1, a = 0, b = 1, r = {} }, "7", 1, 100), "8", 1, 100) == nil, "a mesma vaga não é dada a dois")
+	ok(next(Fila.reservas(o, 119, function() return false end)) and not next(Fila.reservas(o, 121, function() return false end)) and not next(Fila.reservas(o, 101, function() return true end)), "a reserva acaba quando a pessoa chega ou demora demais")
+	local l0 = Fila.escolher({ { key = "A", value = { h = 1, a = 2, b = 3, r = {} } }, { key = "B", value = { h = 2, a = 1, b = 0, r = {} } }, { key = "C", value = { h = 3, a = 0, b = 0, r = {} } }, { key = "eu", value = v } }, "eu", 1)
+	ok(#l0 == 2 and l0[1] == "B" and l0[2] == "A", "vai primeiro para onde falta menos gente")
 
 	-- party na fila
 	ok(Fila.cabe(1, 1) and not Fila.cabe(2, 1) and Fila.cabe(2, 2) and Fila.cabe(2, 3) and not Fila.cabe(3, 2) and Fila.cabe(3, 3) and not Fila.cabe(4, 3), "tamanho da party limita os modos")

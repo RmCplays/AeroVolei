@@ -39,3 +39,10 @@ export async function rodar(universo, lugar, versao, script) {
   let registros = []; try { const l = await pedir(`${base}${t.path}/logs?maxPageSize=10000&view=FLAT`); registros = (l.luauExecutionSessionTaskLogs || []).flatMap(x => x.messages || []); } catch { }
   return { estado: r.state, saida: r.output?.results, erro: r.error, registros };
 }
+/** quantos jogadores cabem em cada servidor: confere e, se for diferente, muda */
+export async function tamanho(universo, lugar, n) {
+  const c = `/cloud/v2/universes/${universo}/places/${lugar}`, antes = (await pedir(c)).serverSize;
+  if (antes === n) return n;
+  const r = await pedir(`${c}?updateMask=serverSize`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ serverSize: n }) });
+  return `${r.serverSize} (antes ${antes})`;
+}
