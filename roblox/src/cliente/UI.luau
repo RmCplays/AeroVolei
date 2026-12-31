@@ -72,9 +72,10 @@ function U.txt(l: any, s: any): boolean
 	return true
 end
 function U.ver(o: any, on: boolean) if o.Visible ~= on then o.Visible = on end end
-function U.sombra(l: GuiObject, t: number?)
+function U.sombra(l: GuiObject, t: number?): UIStroke
 	local s = Instance.new("UIStroke")
 	s.Color = U.PRETO; s.Transparency = t or 0.55; s.Thickness = 0.85; s.Parent = l
+	return s
 end
 function U.canto(o: GuiObject, r: UDim) local c = Instance.new("UICorner"); c.CornerRadius = r; c.Parent = o end
 

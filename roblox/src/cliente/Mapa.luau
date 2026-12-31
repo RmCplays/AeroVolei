@@ -2,6 +2,7 @@
 -- Monta o cenário de cada mapa: peças, água, luz, céu, neve, fumaça, carros e pássaros.
 local Lighting = game:GetService("Lighting")
 local Malhas = require(script.Parent.Malhas)
+local Ceus = require(game:GetService("ReplicatedStorage").Comum.Ceus) :: { [string]: { number } }
 local K = Malhas.K
 local cor = Malhas.cor
 local M = {}
@@ -11,7 +12,7 @@ local function peca(pai: Instance, tam: Vector3, cf: CFrame, c: Color3, mat: Enu
 	local p = Instance.new("Part")
 	p.Anchored = true; p.CanCollide = false; p.CanTouch = false; p.CanQuery = false
 	p.TopSurface = Enum.SurfaceType.Smooth; p.BottomSurface = Enum.SurfaceType.Smooth
-	p.Size = tam; p.CFrame = cf; p.Color = c; p.Material = mat or Enum.Material.SmoothPlastic
+	p.Size = tam; p.CFrame = cf; p.Color = if mat == Enum.Material.Neon then Malhas.neon(c) else c; p.Material = mat or Enum.Material.SmoothPlastic
 	p.Parent = pai
 	return p
 end
@@ -25,24 +26,22 @@ local function efeitos()
 	ceu = Instance.new("Sky"); ceu.Parent = Lighting
 	atmosfera = Instance.new("Atmosphere"); atmosfera.Parent = Lighting
 	correcao = Instance.new("ColorCorrectionEffect"); correcao.Parent = Lighting
-	brilho = Instance.new("BloomEffect"); brilho.Intensity = 0.35; brilho.Size = 18; brilho.Threshold = 1.6; brilho.Parent = Lighting
+	brilho = Instance.new("BloomEffect"); brilho.Intensity = 0.22; brilho.Size = 16; brilho.Threshold = 1.5; brilho.Parent = Lighting
 end
--- acha a hora e a latitude em que o sol (ou a lua) do Roblox fica na direção pedida
+-- acha a hora e a latitude em que o sol do Roblox fica na direção pedida. Nos mapas de noite também é o sol, escondido:
+-- a lua do Roblox quase não ilumina, e quem escurece é o céu de cada mapa
 local horas: { [string]: { number } } = {}
-local function apontar(id: string, d: Vector3, noite: boolean)
+local function apontar(id: string, d: Vector3)
 	local h = horas[id]
 	if not h then
 		local melhor = -2
-		h = { if noite then 0 else 12, 0 }
+		h = { 12, 0 }
 		for lat = -80, 80, 8 do
 			Lighting.GeographicLatitude = lat
-			for t = 0, 23.75, 0.25 do
-				local fora = t > 6.4 and t < 17.6
-				if fora ~= noite then
-					Lighting.ClockTime = t
-					local v = (if noite then Lighting:GetMoonDirection() else Lighting:GetSunDirection()):Dot(d)
-					if v > melhor then melhor = v; h = { t, lat } end
-				end
+			for t = 6.5, 17.5, 0.25 do
+				Lighting.ClockTime = t
+				local v = Lighting:GetSunDirection():Dot(d)
+				if v > melhor then melhor = v; h = { t, lat } end
 			end
 		end
 		horas[id] = h
@@ -52,22 +51,27 @@ end
 function M.luz(id: string, l: any)
 	efeitos()
 	local noite = l.estrelas ~= nil
-	apontar(id, Vector3.new(l.dir[1], l.dir[2], l.dir[3]).Unit, noite)
+	apontar(id, Vector3.new(l.dir[1], l.dir[2], l.dir[3]).Unit)
 	local horizonte, chao = cor(l.horizon), cor(l.chao)
-	Lighting.Brightness = if noite then 2.2 else math.clamp(l.forca * 0.9, 1.5, 3.4)
-	Lighting.OutdoorAmbient = if noite then cor(l.ceu or l.horizon):Lerp(Color3.new(), 0.25) else horizonte:Lerp(chao, 0.45):Lerp(Color3.new(), 0.35)
+	-- força medida em imagens do jogo de verdade, para dar as cores do navegador
+	Lighting.Brightness = math.clamp(l.forca * (l.exposicao or 0.9) * 0.6, 1, 2) * (if id == "cidade" then 0.6 else 1)
+	Lighting.OutdoorAmbient = if noite then cor(l.ceu or l.horizon):Lerp(Color3.new(), 0.45) else horizonte:Lerp(chao, 0.45):Lerp(Color3.new(), 0.5)
 	Lighting.Ambient = Lighting.OutdoorAmbient:Lerp(Color3.new(), 0.35)
 	Lighting.ColorShift_Top = cor(l.sol):Lerp(Color3.new(), 0.75)
-	Lighting.EnvironmentDiffuseScale = if noite then 0.4 else 0.8
-	Lighting.EnvironmentSpecularScale = 1
-	Lighting.ExposureCompensation = if noite then 0.35 else math.log(l.exposicao or 1, 2) * 0.6
-	ceu.StarCount = if noite then (if id == "espaco" then 5000 else 3000) else 0
-	ceu.CelestialBodiesShown = not noite
+	Lighting.EnvironmentDiffuseScale = 0.5
+	Lighting.EnvironmentSpecularScale = 0.7
+	Lighting.ExposureCompensation = 0
+	ceu.Name = id; ceu.StarCount = 0
+	local faces = Ceus[id]
+	if faces then
+		for i, k in { "SkyboxFt", "SkyboxBk", "SkyboxLf", "SkyboxRt", "SkyboxUp", "SkyboxDn" } do ceu[k] = `rbxassetid://{faces[i]}` end
+	end
+	ceu.CelestialBodiesShown = not noite; ceu.SunAngularSize = 7
 	atmosfera.Density = if id == "espaco" then 0 else math.clamp(140 / l.fog[2], 0.2, 0.42)
-	atmosfera.Offset = if noite then 0 else 0.2
+	atmosfera.Offset = if noite then 0 else 0.1
 	atmosfera.Color = if l.nevoa then cor(l.nevoa):Lerp(horizonte, 0.4) else horizonte
 	atmosfera.Decay = if l.nevoa then cor(l.nevoa) else horizonte:Lerp(cor(l.top), 0.45)
-	atmosfera.Haze = if id == "espaco" then 0 elseif noite then 1.2 else 1.6
+	atmosfera.Haze = if noite then 0 else 0.3
 	atmosfera.Glare = 0
 	correcao.Saturation = if noite then 0.02 else 0.04
 	correcao.Contrast = 0.06
@@ -95,14 +99,15 @@ function M.por(p: Malhas.Dados, pasta: Instance, quer: ((any) -> boolean)?, cada
 			for _, o in usos[i] do
 				local base = md.peca:Clone()
 				Malhas.vestir(base, o.k, o.d)
-				if o.cor then base.Color = cor(o.cor) end
+				local acende = base.Material == Enum.Material.Neon
+				if o.cor then base.Color = if acende then Malhas.neon(cor(o.cor)) else cor(o.cor) end
 				if o.img then (base :: any).TextureContent = Malhas.imagemDe(p, o.img) or (base :: any).TextureContent end
 				for _, e in o.em or { { 0, 0, 0, 0, 0, 0, 1, 1, 1, 1 } } do
 					local q = base:Clone()
 					local esc = Vector3.new(e[8], e[9], e[10])
 					q.Size = md.tamanho * esc
 					q.CFrame = CFrame.new(e[1] * K, e[2] * K, e[3] * K, e[4], e[5], e[6], e[7]) * CFrame.new(md.centro * esc)
-					if e[11] then q.Color = cor(e[11]) end
+					if e[11] then q.Color = if acende then Malhas.neon(cor(e[11])) else cor(e[11]) end
 					q.Parent = pasta
 					if cada then cada(o, q) end
 					Malhas.folga()
@@ -158,7 +163,7 @@ local function letreiro(pasta: Instance, l: any)
 	local p = peca(pasta, Vector3.new(w, h, 0.3), cf, Color3.fromRGB(12, 14, 22))
 	p.Transparency = 0.25; p.CastShadow = false
 	local g = Instance.new("SurfaceGui")
-	g.Face = Enum.NormalId.Back; g.LightInfluence = 0; g.Brightness = 3; g.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud; g.PixelsPerStud = 20
+	g.Face = Enum.NormalId.Back; g.LightInfluence = 0; g.Brightness = 1.3; g.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud; g.PixelsPerStud = 20
 	local t = Instance.new("TextLabel")
 	t.Size = UDim2.fromScale(1, 1); t.BackgroundTransparency = 1; t.Text = l.t; t.TextScaled = true; t.TextColor3 = cor(l.c)
 	t.FontFace = Font.fromEnum(Enum.Font.GothamBlack)
@@ -177,7 +182,7 @@ local function carros(pasta: Instance, n: number): Movel
 			p.CastShadow = false
 			table.insert(ps, p)
 		end
-		ps[#ps].Material = Enum.Material.Neon; ps[#ps - 1].Material = Enum.Material.Neon
+		for i = #ps - 1, #ps do ps[i].Material = Enum.Material.Neon; ps[i].Color = Malhas.neon(ps[i].Color) end
 	end
 	local dentro = { CFrame.new(0, 0, 0), CFrame.new(0, 0.65 * K, -0.2 * K), CFrame.new(0, 0.05 * K, 2.1 * K), CFrame.new(0, 0.05 * K, -2.1 * K) }
 	return { p = ps, f = function(t, out)

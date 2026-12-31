@@ -58,7 +58,7 @@ local function placas()
 		local p = peca(pasta, Vector3.new(w, 2, 0.2), CFrame.new(l[1] * K, 0.66 * K, l[2] * K) * CFrame.Angles(0, l[4], 0), Color3.fromRGB(6, 10, 20))
 		p.CastShadow = false
 		local g = Instance.new("SurfaceGui")
-		g.Face = Enum.NormalId.Back; g.LightInfluence = 0; g.Brightness = 1.6; g.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud; g.PixelsPerStud = 16; g.ClipsDescendants = true
+		g.Face = Enum.NormalId.Back; g.LightInfluence = 0; g.Brightness = 1; g.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud; g.PixelsPerStud = 16; g.ClipsDescendants = true
 		local t = Instance.new("TextLabel")
 		t.RichText = true; t.BackgroundTransparency = 1; t.TextXAlignment = Enum.TextXAlignment.Left
 		t.FontFace = Font.fromEnum(Enum.Font.GothamBlack); t.TextSize = 22; t.TextColor3 = Color3.fromRGB(234, 242, 255)
@@ -116,7 +116,7 @@ function A.montar(passo: (number) -> ())
 		anel = peca(pasta, Vector3.new(0.1, 6 * K, 6 * K), CFrame.new(), Color3.new()); (anel :: Part).Shape = Enum.PartType.Cylinder
 		anel:SetAttribute("deitado", true); anel.Transparency = 0.5
 	end
-	anel.Color = Color3.fromRGB(255, 225, 74); anel.Material = Enum.Material.Neon; anel.CastShadow = false; anel.Parent = pasta; A.anel = anel
+	anel.Color = Malhas.neon(Color3.fromRGB(255, 205, 74)); anel.Material = Enum.Material.Neon; anel.CastShadow = false; anel.Parent = pasta; A.anel = anel
 	local sombra = peca(pasta, Vector3.new(0.06, 2.3 * 2 * K, 2.3 * 2 * K), CFrame.new(), Color3.new()); sombra.Shape = Enum.PartType.Cylinder; sombra.Transparency = 0.5; sombra.CastShadow = false; A.sombra = sombra
 	local linha = peca(pasta, Vector3.new(0.1, 1, 0.1), CFrame.new(), Color3.new(1, 1, 1), Enum.Material.Neon); linha.Transparency = 0.7; linha.CastShadow = false; A.linha = linha
 	-- hexágonos que acendem na parede perto da bola: uma imagem transparente dos dois lados de uma peça invisível
@@ -128,7 +128,7 @@ function A.montar(passo: (number) -> ())
 			local ims = {}
 			for i, face in { Enum.NormalId.Front, Enum.NormalId.Back } do
 				local sg = Instance.new("SurfaceGui")
-				sg.Face = face; sg.LightInfluence = 0; sg.Brightness = 1.5; sg.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize; sg.CanvasSize = Vector2.new(256, 256)
+				sg.Face = face; sg.LightInfluence = 0; sg.Brightness = 1; sg.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize; sg.CanvasSize = Vector2.new(256, 256)
 				local im = Instance.new("ImageLabel")
 				im.Size = UDim2.fromScale(1, 1); im.BackgroundTransparency = 1; im.ImageContent = desenho; im.ImageTransparency = 1
 				im.Parent = sg; sg.Parent = q

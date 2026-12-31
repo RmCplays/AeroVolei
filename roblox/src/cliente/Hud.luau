@@ -18,7 +18,7 @@ local function anima(o: Instance, t: number, props: any, estilo: Enum.EasingStyl
 local pontos: { [number]: TextLabel } = {}
 local toques: { [number]: { any } } = {}
 local meta: TextLabel, metaCaixa: Frame
-local grande: TextLabel, pequeno: TextLabel, faixa: any, feito: TextLabel
+local grande: TextLabel, pequeno: TextLabel, faixa: any, feito: TextLabel, traco: UIStroke
 type Medidor = { f: Frame, n: TextLabel, riscos: { Frame }, v: number }
 local medidores: { Medidor } = {}
 local mira: Frame, nariz: Frame
@@ -121,7 +121,7 @@ function H.montar()
 	faixa = U.placa(base, U.W * 0.22, U.H * 0.14, U.W * 0.56, 7, U.AZUL); faixa.o.Visible = false
 	grande = U.texto(base, 0, U.H * 0.14, U.W, 7, "", { t = 7.6, c = true, p = 900, i = true, a = "c", m = true }); U.sombra(grande)
 	pequeno = U.texto(base, 0, U.H * 0.14 + 7.6, U.W, 1.8, "", { t = 1.25, p = 700, a = "c" }); U.sombra(pequeno, 0.4)
-	feito = U.texto(base, 0, 5.3, U.W, 2, "", { t = 1.7, c = true, p = 900, i = true, a = "c", cor = U.SOL, m = true }); U.sombra(feito, 0.3); feito.TextTransparency = 1
+	feito = U.texto(base, 0, 5.3, U.W, 2, "", { t = 1.7, c = true, p = 900, i = true, a = "c", cor = U.SOL, m = true }); traco = U.sombra(feito, 0.3); feito.TextTransparency = 1; feito.Visible = false
 	medidores[1] = medidor(false); medidores[2] = medidor(true)
 	mira = U.quadro(base, 0, 0, 1.8, 1.8); mira.AnchorPoint = Vector2.new(0.5, 0.5); U.canto(mira, UDim.new(0.5, 0))
 	local s = Instance.new("UIStroke"); s.Color = U.PAPEL; s.Thickness = 1.25; s.Parent = mira
@@ -201,10 +201,11 @@ export type Cena = {
 }
 function H.mostrar(on: boolean) U.ver(base, on) end
 function H.limpar()
-	feito.TextTransparency = 1; dicasChave = ""; placarChave = ""
+	feito.TextTransparency = 1; feito.Visible = false; dicasChave = ""; placarChave = ""
 	for t = 0, 1 do toques[t][2] = -9 end
 end
 local anteriores: { number }? = nil
+local feitoN = 0
 local jogoAnterior: Sim.Jogo? = nil
 -- lance do próprio jogador: aparece um instante embaixo do placar
 local function lance(c: Cena)
@@ -214,10 +215,16 @@ local function lance(c: Cena)
 	if a and jogoAnterior == c.g then
 		local s = if p.st[3] > a[3] then "Ponto seu!" elseif p.st[2] > a[2] then "Cortada!" elseif p.st[1] > a[1] then "Toque" else nil
 		if s then
-			feito.Text = U.maiusculas(s); feito.TextTransparency = 0; feito.Position = UDim2.fromOffset(0, 6 * R)
+			feito.Text = U.maiusculas(s); feito.TextTransparency = 0; feito.Visible = true; feito.Position = UDim2.fromOffset(0, 6 * R)
 			anima(feito, 0.2, { Position = UDim2.fromOffset(0, 5.3 * R) })
 			local dura = if s == "Toque" then 0.5 else 1
 			TweenService:Create(feito, TweenInfo.new(0.3, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, 0, false, dura), { TextTransparency = 1 }):Play()
+			-- o contorno não some junto com a letra: some no meio do caminho, e depois o texto sai da tela
+			traco.Transparency = 0.3
+			TweenService:Create(traco, TweenInfo.new(0.2, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, 0, false, dura), { Transparency = 1 }):Play()
+			feitoN += 1
+			local n = feitoN
+			task.delay(dura + 0.35, function() if n == feitoN then feito.Visible = false end end)
 		end
 	end
 	anteriores = { p.st[1], p.st[2], p.st[3] }; jogoAnterior = c.g
@@ -232,13 +239,13 @@ local function dica(c: Cena)
 	elseif Controles.usaPad[1] and usa == "controle" then
 		local P = Loja.v.padbinds
 		if cam ~= "" then table.insert(l, { P.cam[1], cam }) end
-		for _, x in { { P.dash[1], "Golpe" }, { P.boost[1], "Turbo" }, { P.brake[1], "Freio" }, { "ButtonSelect", "Placar" }, { "ButtonStart", "Pausa" } } do table.insert(l, x) end
+		for _, x in { { P.dash[1], "Golpe" }, { P.boost[1], "Turbo" }, { P.brake[1], "Freio" }, { "ButtonSelect", "Placar" }, { "ButtonR3", "Menu" } } do table.insert(l, x) end
 	else
 		if cam ~= "" then table.insert(l, { Controles.nome(B.cam), cam }) end
 		if Controles.modoMouse() then
 			table.insert(l, { "Clique esq.", "Golpe" }); table.insert(l, { "Clique dir.", "Turbo" })
 		else table.insert(l, { Controles.nome(B.dash), "Golpe" }); table.insert(l, { Controles.nome(B.boost), "Turbo" }) end
-		table.insert(l, { Controles.nome(B.placar), "Placar" }); table.insert(l, { "P", "Pausa" })
+		table.insert(l, { Controles.nome(B.placar), "Placar" }); table.insert(l, { "P", "Menu" })
 	end
 	local pad = Controles.usaPad[1] and usa == "controle"
 	local k = tostring(pad)

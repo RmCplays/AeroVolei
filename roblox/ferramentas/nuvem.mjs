@@ -26,7 +26,7 @@ let dono;
 /** envia um arquivo novo e devolve o número dele. Não repete sozinho: repetir gastaria a cota do mês. */
 export async function enviar(assetType, displayName, dados, tipo) {
   dono ??= (await pedir('/api-keys/v1/introspect', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ apiKey: chave }) })).authorizedUserId;
-  const op = await pedir('/assets/v1/assets', { method: 'POST', umaVez: true, body: corpo({ assetType, displayName, description: 'Aero Volei', creationContext: { creator: { userId: String(dono) } } }, dados, tipo, tipo === 'audio/wav' ? 'som.wav' : 'som.mp3') });
+  const op = await pedir('/assets/v1/assets', { method: 'POST', umaVez: true, body: corpo({ assetType, displayName, description: 'Aero Volei', creationContext: { creator: { userId: String(dono) } } }, dados, tipo, { 'audio/wav': 'som.wav', 'image/png': 'imagem.png' }[tipo] || 'som.mp3') });
   return +(await esperar(op)).assetId;
 }
 export async function publicar(placeId, dados) {

@@ -127,13 +127,13 @@ function F.tirar(C: any, nome: string, soTela: boolean?)
 	local at = nil
 	for _, x in L:GetChildren() do if x.ClassName == "Atmosphere" then at = { hex(x.Color), hex(x.Decay), x.Density, x.Haze } end end
 	local sol = L:GetSunDirection()
-	local noite = L.ClockTime < 6.3 or L.ClockTime > 17.7
-	if noite then sol = L:GetMoonDirection() end
+	local mapa = nil
+	for _, x in L:GetChildren() do if x.ClassName == "Sky" then mapa = x.Name end end
 	local ter = C.servico("Workspace").Terrain
 	fs.writeFile(`{SAIDA}/{nome}.json`, serde.encode("json", {
 		tela = { C.tela.X, C.tela.Y }, ui = interface(C.gui), pecas = pecas, malhas = #listaM, so = soTela == true,
-		cam = { cf = { cam.CFrame:GetComponents() }, fov = cam.FieldOfView }, noite = noite,
-		luz = { sol = { sol.X, sol.Y, sol.Z }, amb = hex(L.OutdoorAmbient), forca = L.Brightness, topo = hex(L.ColorShift_Top), exp = L.ExposureCompensation, sombras = L.GlobalShadows, ceu = at },
+		cam = { cf = { cam.CFrame:GetComponents() }, fov = cam.FieldOfView }, mapa = mapa,
+		luz = { sol = { sol.X, sol.Y, sol.Z }, amb = hex(L.OutdoorAmbient), forca = L.Brightness, amb2 = L.EnvironmentDiffuseScale, topo = hex(L.ColorShift_Top), exp = L.ExposureCompensation, sombras = L.GlobalShadows, ceu = at },
 		agua = if C.agua then { C.agua[1].Position.Y + C.agua[2].Y / 2, hex(ter.WaterColor), 1 - ter.WaterTransparency } else nil,
 		imgs = (function() local t = {}; for i, o in listaI do t[i] = { o.w, o.h } end; return t end)(),
 	}))

@@ -116,6 +116,9 @@ Jogo: https://www.roblox.com/games/88038019697280 (privado por enquanto; número
 - **Sons:** o Roblox aceita 10 áudios por mês (100 com conta verificada). `ferramentas/sons.mjs` junta as músicas em blocos de 7 minutos e envia o que couber; o resto vai nas publicações seguintes. `sons.json` guarda o que já foi: não apagar.
 - Diferenças para o navegador: sem tela dividida (dois no mesmo aparelho usam uma câmera aberta), replay por código em vez de arquivo, nome de exibição da conta, sem escolher nome (pedido em 31/12/2026), 1 minuto para voltar no 1v1 (entrar no Roblox demora), resolução e tela cheia no menu do Roblox, letras Roboto Condensed, e também roda no celular com botões na tela.
 - O Roblox corta letra acima de `TextSize` 100 e conta a altura da linha: por isso um rem vale 10 por dentro (`U.R`), as letras usam `U.LETRA` e um `UIScale` amplia tudo.
+- **Cores:** material Neon multiplica a cor por uns 4 (laranja vira amarelo): toda cor que brilha passa por `Malhas.neon`. A força da luz em `Mapa.luz` foi acertada por imagens do jogo de verdade; o emulador sai mais escuro que o Roblox.
+- **Céu:** `ferramentas/ceu.mjs` desenha o céu de cada mapa com as contas do navegador e o Actions envia as imagens (números em `ceus.json`, não apagar). Mudou `luz` em `maps.js` ou o céu em `grafica.js`? Acertar lá também. Mapas de noite usam o sol escondido, porque a lua do Roblox não ilumina.
+- **ESC e Start** sempre abrem o menu do Roblox, não dá para bloquear. Eles só congelam a partida; o menu do jogo é na tecla P ou no clique da alavanca direita (pedido em 31/12/2026).
 - MeshPart com imagem transparente mostra a cor da peça por trás: para transparência usar `SurfaceGui`.
 
 ## Ainda não verificado

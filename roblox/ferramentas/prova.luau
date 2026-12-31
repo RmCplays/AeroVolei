@@ -59,14 +59,23 @@ prova("16 pilotos", function()
 	return n .. " peças"
 end)
 Mapa = require(C.Mapa)
+local Ceus = require(RS.Comum.Ceus) :: any
 for _, id in Regras.MAPAS do
 	prova("mapa " .. id, function()
 		local m = Mapa.montar(id, 2, function() end, function() return true end)
 		assert(m and not Malhas.falhou, tostring(Malhas.falhou))
 		m.animar(1)
 		local n = #m.pasta:GetDescendants()
+		local l = guardados["mapa-" .. id].h.luz
+		Mapa.luz(id, l)
+		local L = game:GetService("Lighting")
+		local sol = L:GetSunDirection():Dot(Vector3.new(l.dir[1], l.dir[2], l.dir[3]).Unit)
+		local ceu = L:FindFirstChildOfClass("Sky")
+		local foto = "sem céu próprio"
+		local certo, r = pcall(function() local e = game:GetService("AssetService"):CreateEditableImageAsync(Content.fromUri(ceu.SkyboxFt)); local v = `{e.Size.X} px`; e:Destroy(); return v end)
+		if Ceus[id] then foto = "céu " .. tostring(r); assert(certo, "céu não abriu: " .. tostring(r)) end
 		m.destruir(); guardados["mapa-" .. id] = nil
-		return n .. " peças"
+		return `{n} peças, sol {math.round(sol * 100)}% no lugar, {foto}`
 	end)
 end
 local U, Telas, Hud

@@ -136,7 +136,7 @@ function A.novo(c: Config): Aviao
 		Malhas.vestir(p, tipo, dupla)
 		p.Size = m.tamanho / K * S
 		p.CastShadow = false
-		if tinta then p.Color = cor(tinta) end
+		if tinta then p.Color = if tipo == "luz" then Malhas.neon(cor(tinta)) else cor(tinta) end
 		local no: No = { p = p, cf = CFrame.new(m.centro / K * S), v = 0, tam = p.Size, centro = m.centro / K }
 		table.insert(lista, no)
 		p.Parent = pasta
@@ -189,7 +189,7 @@ function A.novo(c: Config): Aviao
 		if not c.vitrine and seta and eu.vivo then
 			local m = seta:Clone()
 			m.Material = Enum.Material.Neon; m.CastShadow = false
-			m.Color = if c.meu then Color3.fromRGB(109, 255, 154) else cor(Regras.TIMES[c.team])
+			m.Color = Malhas.neon(if c.meu then Color3.fromRGB(109, 255, 154) else cor(Regras.TIMES[c.team]))
 			if c.meu then m.Size = m.Size * Vector3.new(0.9, 1.4, 0.9) end
 			m.Parent = pasta
 			table.insert(fixos, { p = m, cf = CFrame.new(0, 2.4 * S, 0), v = 0, tam = m.Size })

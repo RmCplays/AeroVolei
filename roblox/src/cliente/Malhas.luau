@@ -226,6 +226,17 @@ end
 
 -- ---------- aparência ----------
 function M.cor(n: number): Color3 return Color3.fromRGB(n // 65536 % 256, n // 256 % 256, n % 256) end
+-- o material que brilha (Neon) multiplica a cor por uns 4: laranja vira amarelo e azul vira ciano (visto no jogo de verdade).
+-- Escurecendo antes, a cor final sai igual à do navegador. Quem não tem cor, como as lâmpadas, continua forte
+function M.neon(c: Color3): Color3
+	local function lin(v: number): number return v ^ 2.2 end
+	local r, g, b = lin(c.R), lin(c.G), lin(c.B)
+	local alto, baixo = math.max(r, g, b), math.min(r, g, b)
+	local forca = 0.6 - 0.33 * (if alto > 0 then (alto - baixo) / alto else 0)
+	local cinza = (r + g + b) / 3 * 0.12
+	local function sai(v: number): number return math.clamp((v * 0.88 + cinza) * forca, 0, 1) ^ (1 / 2.2) end
+	return Color3.new(sai(r), sai(g), sai(b))
+end
 -- traduz o tipo de superfície do jogo do navegador para o Roblox
 function M.vestir(p: MeshPart, tipo: string, dupla: boolean?)
 	p.DoubleSided = dupla == true

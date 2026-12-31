@@ -112,7 +112,7 @@ local function montarPalco()
 		end
 	end
 	-- luz própria: o avião aparece bem até nos mapas de noite
-	for _, l in { { Vector3.new(-8, 9, 10), 2.2 }, { Vector3.new(9, 6, 8), 1.3 } } do
+	for _, l in { { Vector3.new(-8, 9, 10), 1.5 }, { Vector3.new(9, 6, 8), 0.9 } } do
 		local p = Mapa.peca(f, Vector3.one, CFrame.new((l[1] :: Vector3) * K + Vector3.new(0, ALTO * K, 0)), Color3.new()); p.Transparency = 1; p.CastShadow = false
 		local q = Instance.new("PointLight"); q.Range = 46; q.Brightness = l[2] :: number; q.Color = Color3.fromRGB(255, 246, 232); q.Parent = p
 	end
@@ -440,8 +440,8 @@ Controles.aoTecla = function(t)
 	if os.clock() < engole then return end
 	if Telas.capturandoPad() then Telas.engolir(); if t == "Backspace" or string.sub(t, 1, 6) == "Button" then Telas.botaoPad(t) end; return end
 	local usada = false
-	for _, b in Loja.v.binds do for _, k in b do if k == t then usada = true end end end
-	if t == "P" and not (usada and jogando()) then pausar(); return end
+	for _, l in { Loja.v.binds, { Loja.v.padbinds } } :: { any } do for _, b in l do for _, k in b do if k == t then usada = true end end end end
+	if (t == "P" or t == "ButtonR3") and not (usada and jogando()) then pausar(); return end
 	if t == "M" and not (usada and jogando()) then Loja.v.mudo = not Loja.v.mudo; Som.volumes(); Loja.mudou(); Hud.aviso(if Loja.v.mudo then "Som desligado" else "Som ligado"); return end
 	if jogando() then
 		if t == Loja.v.binds[1].cam or (Controles.modoMouse() and t == "MouseButton3") then trocarCamera(1) end
@@ -470,8 +470,16 @@ local function repetir()
 	elseif d ~= "" and os.clock() > repeteEm and not Controles.mantidas[d] then repeteEm = os.clock() + 0.13; menu(d) end
 end
 Controles.aoTrocar = function() if Telas.atual ~= "" and not Controles.captura and Controles.usando ~= "teclado" then U.porTeclas = Controles.usando == "controle"; Telas.abrir(Telas.atual) end end
--- o menu do Roblox (Esc ou Start) pausa junto
-GuiService.MenuOpened:Connect(function() Controles.limpar(); if jogando() then Telas.pausa(true) end end)
+-- Esc e Start sempre abrem o menu do Roblox, e nenhum jogo pode mudar isso. A partida só congela por baixo e volta sozinha quando
+-- ele fecha; o menu do jogo fica na tecla P ou no clique da alavanca direita
+local robloxDesde, avisouMenu = 0, false
+local function fecharRoblox()
+	if not Telas.robloxAberto then return end
+	Telas.robloxAberto = false; Controles.limpar()
+	if not avisouMenu and jogando() then avisouMenu = true; Hud.aviso(if Controles.usando == "controle" then "Menu do jogo: aperte a alavanca direita" else "Menu do jogo: tecla P") end
+end
+GuiService.MenuOpened:Connect(function() Controles.limpar(); if jogando() then Telas.robloxAberto = true; robloxDesde = os.clock() end end)
+GuiService.MenuClosed:Connect(fecharRoblox)
 UserInputService.WindowFocusReleased:Connect(function() if modo == "solo" and jogando() then Telas.pausa(true) end end)
 UserInputService.GamepadDisconnected:Connect(function()
 	Hud.aviso("Controle desconectado")
@@ -643,6 +651,8 @@ local function quadro(dtReal: number)
 	end
 	Hud.quadro({ g = g, meus = meus, replay = modo == "replay", mapa = if mapa then Regras.NOMES_MAPAS[mapa.id] else "", camera = { Loja.v.cam }, menu = modo == "menu" or Telas.temFim() or Telas.pausado() or montando, lugares = lugares, queda = queda, nomes = nomes })
 	if jogando() then Video.medir(dtReal) end
+	-- se o aviso de fechar não chegar, confere direto
+	if Telas.robloxAberto and os.clock() - robloxDesde > 1 and not GuiService.MenuIsOpen then fecharRoblox() end
 	desdeSegundo += dt
 	if desdeSegundo > 0.5 then desdeSegundo = 0; Telas.segundo() end
 end

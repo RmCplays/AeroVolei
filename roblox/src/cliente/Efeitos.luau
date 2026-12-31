@@ -15,7 +15,7 @@ local function emissor(c: Color3): { any }
 	local a = Instance.new("Attachment"); a.Parent = base
 	local e = Instance.new("ParticleEmitter")
 	e.Texture = "rbxasset://textures/particles/sparkles_main.dds"; e.Color = ColorSequence.new(c:Lerp(Color3.new(1, 1, 1), 0.25))
-	e.LightEmission = 1; e.LightInfluence = 0; e.Brightness = 3; e.Enabled = false; e.Rate = 0
+	e.LightEmission = 1; e.LightInfluence = 0; e.Brightness = 2; e.Enabled = false; e.Rate = 0
 	e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.3), NumberSequenceKeypoint.new(1, 0.2) })
 	e.Lifetime = NumberRange.new(0.35, 0.85); e.Speed = NumberRange.new(16, 48); e.SpreadAngle = Vector2.new(180, 180)
 	e.Acceleration = Vector3.new(0, -40, 0); e.Drag = 1.5; e.Rotation = NumberRange.new(0, 360); e.Parent = a

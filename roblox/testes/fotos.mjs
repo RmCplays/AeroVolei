@@ -2,7 +2,7 @@
 // É uma aproximação: luz, céu e letras do Roblox de verdade são um pouco diferentes.
 import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module'; import { build } from 'esbuild';
 const { chromium } = createRequire(import.meta.url)('playwright');
-const S = path.resolve('testes/out');
+const S = path.resolve('testes/out'), CEU = path.resolve('build/ceu'); // céu: node ferramentas/ceu.mjs gerar
 const nomes = process.argv.slice(2).length ? process.argv.slice(2) : fs.readdirSync(S).filter(f => f.endsWith('.json')).map(f => f.slice(0, -5));
 const js = (await build({ stdin: { contents: `import * as T from 'three'; window.T=T;`, resolveDir: path.resolve('..') }, bundle: true, write: false, format: 'iife' })).outputFiles[0].text;
 const fam = [['R', 'roboto'], ['RC', 'roboto-condensed']];
@@ -12,7 +12,7 @@ const pagina = `<!doctype html><style>${fontes}*{box-sizing:border-box}body{marg
 const nav = await chromium.launch({ executablePath: fs.existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const pg = await nav.newPage();
 pg.on('console', m => /GPU stall/.test(m.text()) || console.log('  ', m.text())); pg.on('pageerror', e => console.log('ERRO', e.message));
-await pg.route('http://x/**', r => { const f = decodeURIComponent(new URL(r.request().url()).pathname.slice(1)); if (!f) return r.fulfill({ contentType: 'text/html', body: pagina }); r.fulfill({ body: fs.readFileSync(path.join(S, path.basename(f))) }); });
+await pg.route('http://x/**', r => { const f = decodeURIComponent(new URL(r.request().url()).pathname.slice(1)); if (!f) return r.fulfill({ contentType: 'text/html', body: pagina }); const a = path.join(f.startsWith('ceu/') ? CEU : S, path.basename(f)); r.fulfill(fs.existsSync(a) ? { body: fs.readFileSync(a), contentType: f.endsWith('.png') ? 'image/png' : undefined } : { status: 404, body: '' }); });
 await pg.goto('http://x/');
 await pg.evaluate(() => {
   const bin = async f => (await fetch('/' + f)).arrayBuffer(), imgs = {}, geos = {};
@@ -31,11 +31,13 @@ await pg.evaluate(() => {
     R.setPixelRatio(1); R.setSize(...d.tela);
     if (!d.so) {
       const s = new T.Scene(), L = d.luz, ceu = L.ceu || ['#88aacc', '#88aacc', .3, 1];
-      s.background = new T.Color(ceu[0]).lerp(new T.Color(d.noite ? '#05070f' : '#4f86c6'), d.noite ? .75 : .35);
+      s.background = new T.Color(ceu[0]).lerp(new T.Color('#4f86c6'), .35);
+      const esp = d.mapa === 'espaco', caras = (esp ? [3, 2, 4, 5, 1, 0] : [0, 0, 4, 5, 0, 0]).map(f => `/ceu/${d.mapa}-${f}.png`);
+      try { const c = await new T.CubeTextureLoader().loadAsync(caras); c.colorSpace = T.SRGBColorSpace; s.background = c; } catch { console.log('sem céu para ' + d.mapa); }
       if (ceu[2] > 0) s.fog = new T.FogExp2(new T.Color(ceu[0]), ceu[2] * .0028);
       R.toneMappingExposure = .75 * 2 ** (L.exp || 0);
       s.add(new T.AmbientLight(L.amb, 2.6)); s.add(new T.HemisphereLight('#ffffff', L.amb, .8));
-      const sol = new T.DirectionalLight('#fff6e8', L.forca * (d.noite ? .35 : 1)); sol.position.fromArray(L.sol).multiplyScalar(200); s.add(sol);
+      const sol = new T.DirectionalLight('#fff6e8', L.forca); sol.position.fromArray(L.sol).multiplyScalar(200); s.add(sol);
       if (L.sombras) { sol.castShadow = true; Object.assign(sol.shadow.camera, { left: -110, right: 110, top: 110, bottom: -110, near: 1, far: 600 }); sol.shadow.mapSize.set(2048, 2048); sol.shadow.bias = -.001; }
       const FORMA = { Block: new T.BoxGeometry(1, 1, 1), Ball: new T.SphereGeometry(.5, 24, 16), Cylinder: new T.CylinderGeometry(.5, .5, 1, 32).rotateZ(Math.PI / 2) };
       for (const p of d.pecas) {
@@ -43,7 +45,7 @@ await pg.evaluate(() => {
         if (p.a > .01) {
           const o = { color: p.cor, vertexColors: !!p.m, side: p.dupla ? T.DoubleSide : T.FrontSide, transparent: p.a < 1, opacity: p.a, depthWrite: p.a > .9 };
           if (p.img) { o.map = await textura(p.img, d.imgs[p.img - 1]); o.color = '#fff'; }
-          const mat = p.mat === 'Neon' ? new T.MeshBasicMaterial(o) : new T.MeshStandardMaterial({ ...o, roughness: p.mat === 'Plastic' ? .9 : .55 });
+          const mat = p.mat === 'Neon' ? new T.MeshBasicMaterial({ ...o, color: new T.Color(p.cor).multiplyScalar(4) }) : new T.MeshStandardMaterial({ ...o, roughness: p.mat === 'Plastic' ? .9 : .55 });
           const x = new T.Mesh(p.m ? await geo(p.m) : FORMA[p.forma] || FORMA.Block, mat), q = new T.Matrix4();
           if (p.m) q.makeScale(...p.t.map((v, i) => v / Math.max(p.b[i], 1e-4))).multiply(new T.Matrix4().makeTranslation(...p.c.map(v => -v))); else q.makeScale(...p.t);
           x.matrixAutoUpdate = false; x.matrix.copy(m4).multiply(q); x.frustumCulled = false; x.castShadow = p.sombra && p.a > .5; x.receiveShadow = true; s.add(x);

@@ -608,7 +608,8 @@ end
 
 -- ---------- pausa ----------
 local cPausa: U.Camada? = nil
-function T.pausado(): boolean return cPausa ~= nil or T.dePausa end
+T.robloxAberto = false -- o menu do Roblox (Esc) está por cima: a partida espera, sem abrir o menu do jogo junto
+function T.pausado(): boolean return cPausa ~= nil or T.dePausa or T.robloxAberto end
 function T.pausa(on: boolean)
 	if cPausa then U.tirar(cPausa); cPausa.f:Destroy(); cPausa = nil end
 	if not on then
@@ -620,7 +621,8 @@ function T.pausa(on: boolean)
 	cPausa = c
 	local w = 30
 	local b = U.quadro(f, U.W / 2 - w / 2, U.H / 2 - 11.5, w, 23, U.TINTA); U.quadro(b, 0, 0, w, 0.25, U.SOL)
-	U.texto(b, 2.4, 1.8, 20, 3, "Pausa", { t = 3, c = true, p = 900, i = true, m = true })
+	U.texto(b, 2.4, 1.8, 14, 3, "Pausa", { t = 3, c = true, p = 900, i = true, m = true })
+	if Controles.usando == "teclado" then U.tecla(b, w - 12.6, 2.6, "P", 1); U.texto(b, w - 10.6, 2.1, 9, 2.4, "abre e fecha", { t = 0.98, cor = U.CINZA }) end
 	local q = U.quadro(b, 1.6, 6, w - 3, 16)
 	lista(c, q, 0, {
 		{ "Continuar", function() T.pausa(false); faz("continuar") end },
