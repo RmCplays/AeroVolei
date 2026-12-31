@@ -47,7 +47,7 @@ if (o === 'enviar') {
         produtos[i.chave] = { id: r.productId, preco: i.preco }; novos++; gravar(); await dorme(450);
       } else {
         const preco = la_.priceInformation?.defaultPriceInRobux;
-        if (la_.name !== i.nome || preco !== i.preco || la_.isForSale === false) { await pedir(`${base}/${la_.productId}`, { method: 'PATCH', body: forma({ name: i.nome, isForSale: true, price: i.preco, isManagedPricingEnabled: false }) }); mudou++; await dorme(450); }
+        if (la_.name !== i.nome || preco !== i.preco || la_.isForSale === false) { console.log(`acertando ${i.chave}: "${la_.name}" ${preco} ${la_.isForSale} -> "${i.nome}" ${i.preco}`); await pedir(`${base}/${la_.productId}`, { method: 'PATCH', body: forma({ name: i.nome, isForSale: true, price: i.preco, isManagedPricingEnabled: false }) }); mudou++; await dorme(450); }
         produtos[i.chave] = { id: la_.productId, preco: i.preco };
       }
     }
