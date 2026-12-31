@@ -1,0 +1,32 @@
+# Confere, só lendo, o que a chave do Roblox pode fazer. Não cria nem muda nada, e nunca imprime a chave.
+name: Conferir a chave do Roblox
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/roblox-chave.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  conferir:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Conferir
+        env: { ROBLOX_API_KEY: '${{ secrets.ROBLOX_API_KEY }}' }
+        run: |
+          cat > /tmp/ver.mjs <<'FIM'
+          import { readFileSync } from 'node:fs';
+          const k = process.env.ROBLOX_API_KEY, { universo } = JSON.parse(readFileSync('roblox/lugar.json', 'utf8')), api = 'https://apis.roblox.com';
+          const r = await fetch(api + '/api-keys/v1/introspect', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ apiKey: k }) });
+          const j = r.ok ? await r.json() : {};
+          console.log('chave', r.status, 'ativa:', j.enabled, 'vencida:', j.expired);
+          for (const s of j.scopes ?? []) console.log('permissão', s.name, JSON.stringify(s.operations), 'jogos:', JSON.stringify(s.universeIds ?? s.universes ?? 'não diz'));
+          const l = await fetch(`${api}/developer-products/v2/universes/${universo}/developer-products/creator?pageSize=50`, { headers: { 'x-api-key': k } }), t = await l.text();
+          console.log('ler itens à venda:', l.status, t.slice(0, 300));
+          FIM
+          node /tmp/ver.mjs
