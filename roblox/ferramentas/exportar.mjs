@@ -24,7 +24,17 @@ function salvar(nome, { h, b }) {
   console.log(nome.padEnd(18), `${(t.length / 1024).toFixed(0)} KB`.padStart(8), tri ? `${h.malhas.length} malhas, ${tri} triângulos, ${pecas} peças` : '');
 }
 const quer = n => !so || n.startsWith(so);
+if (quer('catalogo')) {
+  const c = await p.evaluate(() => window.exportar.catalogo()), lua = v => (Array.isArray(v) ? `{ ${v.map(lua).join(', ')} }` : v && typeof v === 'object' ? `{ ${Object.entries(v).filter(([, x]) => x !== undefined && x !== null).map(([k, x]) => `${k} = ${k === 'h' ? '0x' + x.toString(16).padStart(6, '0') : k === 'c' ? `{ ${x.map(q => '0x' + q.toString(16).padStart(6, '0')).join(', ')} }` : lua(x)}`).join(', ')} }` : JSON.stringify(v));
+  fs.writeFileSync(path.join(ROOT, 'roblox/src/comum/Catalogo.luau'), `--!strict\n-- Tudo que existe na garagem, com preços em Robux. Gerado por roblox/ferramentas/exportar.mjs a partir de src/ e roblox/modelos/: não editar à mão.\n-- n: nome, p: preço (sem preço, é grátis), h: cor, c: cores, t: acabamento, fx/e: partículas do turbo, eixos: zona de contato do avião.\nexport type Item = { n: string, p: number?, h: number?, c: { number }?, t: string?, fx: string?, e: string?, d: string?, volta: boolean?, opaca: boolean?, eixos: { number }? }\nlocal C = {}\n${Object.entries(c).map(([k, l]) => `C.${k} = {\n${l.map(x => '\t' + lua(x) + ',\n').join('')}} :: { Item }\n`).join('')}return C\n`);
+  const pasta = path.join(ROOT, 'roblox/particulas'); fs.mkdirSync(pasta, { recursive: true }); for (const n of await p.evaluate(() => window.exportar.particulas)) fs.writeFileSync(path.join(pasta, n + '.png'), Buffer.from((await p.evaluate(n => window.exportar.particula(n), n)).split(',')[1], 'base64'));
+  console.log('catálogo', Object.entries(c).map(([k, l]) => `${k} ${l.length}`).join(', '));
+}
 for (const n of ['aviao', 'arena', 'telas']) if (quer(n)) salvar(n, await p.evaluate(n => window.exportar[n](), n));
 for (const id of await p.evaluate(() => window.exportar.mapas)) if (quer('mapa-' + id)) salvar('mapa-' + id, await p.evaluate(id => window.exportar.mapa(id), id));
-if (quer('pintura')) for (let i = 1, n = await p.evaluate(() => window.exportar.pinturas); i < n; i++) salvar('pintura-' + i, await p.evaluate(i => window.exportar.pintura(i), i));
+for (let i = 1, n = await p.evaluate(() => window.exportar.pinturas); i < n; i++) if (quer('pintura-' + i)) salvar('pintura-' + i, await p.evaluate(i => window.exportar.pintura(i), i));
+if (so ? /^(modelo|piloto)/.test(so) : true) {
+  const [a, b] = await p.evaluate(() => window.exportar.pilotos), n = await p.evaluate(() => window.exportar.modelos);
+  for (let i = 1; i <= n; i++) if (quer('modelo-' + i)) salvar('modelo-' + i, await p.evaluate(i => window.exportar.modelo(i), i)); for (let i = a; i < b; i++) if (quer('piloto-' + i)) salvar('piloto-' + i, await p.evaluate(i => window.exportar.piloto(i), i));
+}
 console.log('total', (total / 1048576).toFixed(1), 'MB'); await br.close();

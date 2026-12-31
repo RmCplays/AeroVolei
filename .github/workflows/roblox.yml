@@ -36,11 +36,14 @@ jobs:
       - name: Céu dos mapas
         env: { ROBLOX_API_KEY: '${{ secrets.ROBLOX_API_KEY }}' }
         run: node ferramentas/ceu.mjs enviar
-      - name: Guardar os números dos sons e do céu
+      - name: Itens da loja
+        env: { ROBLOX_API_KEY: '${{ secrets.ROBLOX_API_KEY }}' }
+        run: node ferramentas/loja.mjs enviar
+      - name: Guardar os números dos sons, do céu e da loja
         run: |
-          git add sons.json src/comum/Audio.luau ceus.json src/comum/Ceus.luau 2>/dev/null || true
+          git add sons.json src/comum/Audio.luau ceus.json src/comum/Ceus.luau produtos.json particulas.json src/comum/Produtos.luau src/comum/Particulas.luau
           git diff --cached --quiet && exit 0
-          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -qm 'Roblox: números dos sons e do céu enviados'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -qm 'Roblox: números dos sons, do céu e da loja'
           for i in 1 2 3; do git pull -q --rebase origin main && git push -q origin HEAD:main && exit 0; sleep 5; done; exit 1
       - name: Montar e publicar
         env: { ROBLOX_API_KEY: '${{ secrets.ROBLOX_API_KEY }}' }

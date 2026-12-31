@@ -18,3 +18,8 @@ const antes = window.folha; window.folha = (que, de, ate, vista) => {
   const ids = LIVERIES.map((_, i) => i).filter(i => i && i >= de && i <= ate), col = 9, w = 150, c = document.createElement('canvas'); c.width = col * w; c.height = Math.ceil(ids.length / col) * (w + 6); const k = c.getContext('2d'); k.fillStyle = '#33404f'; k.fillRect(0, 0, 9999, 9999); k.font = '12px Arial';
   ids.forEach((i, n) => { const x = n % col * w, y = Math.floor(n / col) * (w + 6); k.drawImage(liveryThumb(i), x + 6, y, 138, 138); k.fillStyle = '#fff'; k.fillText(i + ' ' + LIVERIES[i][0], x + 4, y + 148); }); return c.toDataURL();
 };
+import { CORES, TURBOS, PARTICULAS, particula } from './cores.js';
+const antes2 = window.folha; window.folha = (que, ...r) => {
+  if (que !== 'particulas') return antes2(que, ...r); const c = document.createElement('canvas'), n = Object.keys(PARTICULAS); c.width = 7 * 132; c.height = 3 * 150; const k = c.getContext('2d'); k.fillStyle = '#33506a'; k.fillRect(0, 0, 9999, 9999); k.fillStyle = '#fff'; k.font = '14px Arial';
+  n.forEach((q, i) => { k.drawImage(particula(q), i % 7 * 132, Math.floor(i / 7) * 150); k.fillText(q, i % 7 * 132 + 6, Math.floor(i / 7) * 150 + 144); }); console.log('cores', CORES.length, 'turbos', TURBOS.length, 'partículas', n.length, TURBOS.filter(t => t.fx && !PARTICULAS[t.fx]).map(t => t.n).join()); return c.toDataURL();
+};

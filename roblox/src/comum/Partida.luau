@@ -2,6 +2,7 @@
 -- Uma partida online: quem comanda é o servidor. Sem nada do Roblox aqui dentro, para poder ser testada fora dele.
 local Sim = require("./Sim")
 local Regras = require("./Regras")
+local Itens = require("./Itens")
 
 export type Humano = { userId: number, nome: string, pintura: any, team: number }
 export type Vaga = {
@@ -37,6 +38,7 @@ function P.nova(c: Config)
 		if not av then for _, p in g.planes do if not p.human then av = p; break end end end
 		if av then
 			av.human = h.userId; av.name = h.nome; pinturas[av] = h.pintura
+			av.ex = if h.pintura and h.pintura.plane then Itens.eixos(h.pintura.plane) else nil
 			local v: Vaga = { userId = h.userId, pid = 0, nome = h.nome, team = av.team, fila = {}, visto = 0, novo = 0, ultimo = {}, online = true, pronto = false, fora = nil, saiu = false, julgado = false }
 			donos[av] = v; table.insert(vagas, v)
 		end

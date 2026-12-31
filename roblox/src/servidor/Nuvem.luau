@@ -27,7 +27,7 @@ local function mapa(nome: string): MemoryStoreHashMap?
 	local ok, r = pcall(function() return MemoryStoreService:GetHashMap(nome .. "_" .. Regras.PROTOCOLO) end)
 	return if ok then r else nil
 end
-local filas: any, salas: any, voltas: any = mapa("filas"), mapa("salas"), mapa("voltas")
+local filas: any, salas: any, voltas: any, parties: any = mapa("filas"), mapa("salas"), mapa("voltas"), mapa("parties")
 N.publico = game.JobId ~= "" and game.PrivateServerId == "" -- servidor comum: entra na fila entre servidores
 
 -- ---------- pontos da fila ----------
@@ -96,12 +96,12 @@ end
 
 -- ---------- fila entre servidores ----------
 -- devolve para qual servidor os jogadores que esperam aqui devem ir, se já houver outro juntando gente
-function N.anunciarFila(size: number, meus: number, vagas: number): string?
+function N.anunciarFila(size: number, meus: { number }, a: number, b: number): string?
 	if not N.publico or not filas then return nil end
 	local vai: string? = nil
 	pcall(function()
 		filas:UpdateAsync("fila-" .. size, function(velho: any)
-			local novo, para = Fila.anuncio(velho, game.JobId, meus, vagas, os.time())
+			local novo, para = Fila.anuncio(velho, game.JobId, meus, a, b, os.time())
 			vai = para
 			return novo
 		end, 45)
@@ -112,7 +112,7 @@ function N.retirarFila(size: number)
 	if not N.publico or not filas then return end
 	pcall(function()
 		filas:UpdateAsync("fila-" .. size, function(velho: any)
-			return if velho and velho.j == game.JobId then { j = game.JobId, t = 0, v = 0 } else nil
+			return if velho and velho.j == game.JobId then { j = game.JobId, t = 0, a = 0, b = 0 } else nil
 		end, 45)
 	end)
 end
@@ -124,6 +124,14 @@ function N.acharSala(cod: string): string?
 	if not salas then return nil end
 	local ok, v = pcall(function() return salas:GetAsync(cod) end)
 	return if ok and type(v) == "string" then v else nil
+end
+-- a party muda de servidor junta: o próximo servidor lê daqui quem faz parte
+function N.guardarParty(cod: string, v: any) if parties and game.JobId ~= "" then pcall(function() parties:SetAsync(cod, v, 7200) end) end end
+function N.apagarParty(cod: string) if parties then pcall(function() parties:RemoveAsync(cod) end) end end
+function N.lerParty(cod: string): any
+	if not parties then return nil end
+	local ok, v = pcall(function() return parties:GetAsync(cod) end)
+	return if ok then v else nil
 end
 export type Volta = { j: string, p: number, size: number, ate: number }
 function N.guardarVolta(id: number, v: Volta) if voltas then pcall(function() voltas:SetAsync("u_" .. id, v, 400) end) end end

@@ -1,9 +1,10 @@
 --!strict
 -- Números e listas usados pelo servidor e pelo cliente.
-export type Pintura = { paint: number, tips: number, ring: number, turbo: number, cockpit: number, decal: number }
+local Catalogo = require("./Catalogo")
+export type Pintura = { paint: number, tips: number, ring: number, turbo: number, cockpit: number, decal: number, plane: number }
 local R = {}
-R.VERSAO = "0.1.2"
-R.PROTOCOLO = 1 -- troque quando o formato das mensagens mudar: servidores com números diferentes não se misturam na fila
+R.VERSAO = "0.2.0"
+R.PROTOCOLO = 2 -- troque quando o formato das mensagens mudar: servidores com números diferentes não se misturam na fila
 R.PASSO = 1 / 60 -- tempo de cada passo da física
 
 R.MAPAS = { "floresta", "deserto", "aeroporto", "base", "oceano", "cidade", "neve", "vulcao", "ilha", "espaco" }
@@ -13,8 +14,8 @@ R.NOMES_MAPAS = {
 } :: { [string]: string }
 
 R.TIMES = { [0] = 0x3f74ad, [1] = 0xc9732f }
-R.PADRAO = { paint = 0, tips = 0, ring = 0, turbo = 4, cockpit = 0, decal = 0 } :: Pintura
-R.LIMITES = { paint = 18, tips = 18, ring = 18, turbo = 18, cockpit = 16, decal = 45 } :: { [string]: number }
+R.PADRAO = { paint = 0, tips = 0, ring = 0, turbo = 4, cockpit = 0, decal = 0, plane = 0 } :: Pintura
+R.LIMITES = { paint = #Catalogo.cores, tips = #Catalogo.cores, ring = #Catalogo.cores, turbo = #Catalogo.turbos, cockpit = #Catalogo.pilotos, decal = #Catalogo.adesivos, plane = #Catalogo.avioes } :: { [string]: number }
 function R.limparPintura(s: any): Pintura
 	local out: any = table.clone(R.PADRAO)
 	if type(s) == "table" then

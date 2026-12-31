@@ -7,6 +7,7 @@ export type Aviao = {
 	yaw: number, pitch: number, roll: number, speed: number, vx: number, vy: number, vz: number,
 	boost: number, boosting: boolean, dashT: number, dashCd: number, hitCd: number,
 	ai: any, name: string, st: { number },
+	ex: { number }?, -- formato da zona de contato dos aviões da loja: raios para o lado, para cima e para a frente
 }
 export type Bola = { x: number, y: number, z: number, vx: number, vy: number, vz: number }
 export type Evento = { e: string, x: number?, y: number?, z: number?, team: number? }
@@ -174,15 +175,28 @@ local function point(g: Jogo, team: number, why: string)
 	table.insert(g.events, { e = "point", team = team, x = g.ball.x, y = g.ball.y, z = g.ball.z })
 end
 
+-- até onde vai o avião numa direção. O clássico é uma bola de raio PR; os da loja são esticados, com o mesmo volume
+local function alcance(p: Aviao, nx: number, ny: number, nz: number): number
+	local e = p.ex
+	if not e then return A.PR end
+	local sy, cy, sp, cp, sr, cr = sin(p.yaw), cos(p.yaw), sin(p.pitch), cos(p.pitch), sin(p.roll), cos(p.roll)
+	local f = nx * sy * cp + ny * sp + nz * cy * cp -- quanto da direção é para a frente, para o lado e para cima do avião
+	local l0, c0 = nx * cy - nz * sy, -nx * sy * sp + ny * cp - nz * cy * sp
+	local l, c = l0 * cr + c0 * sr, c0 * cr - l0 * sr
+	local a, b, d = l / e[1], c / e[2], f / e[3]
+	return 1 / sqrt(a * a + b * b + d * d)
+end
+Sim.alcance = alcance
+
 -- previsao: o cliente adianta o toque na bola sem contar toques nem pontos
 local function hit(g: Jogo, p: Aviao, previsao: boolean?)
 	local b = g.ball
 	local dx, dy, dz = b.x - p.x, b.y - p.y, b.z - p.z
 	local d = sqrt(dx * dx + dy * dy + dz * dz)
 	if d == 0 then d = 0.001 end
-	local reach = A.BR + A.PR + (if p.dashT > 0 then 0.9 else 0)
-	if d >= reach then return end
 	local nx, ny, nz = dx / d, dy / d, dz / d
+	local reach = A.BR + alcance(p, nx, ny, nz) + (if p.dashT > 0 then 0.9 else 0)
+	if d >= reach then return end
 	b.x = p.x + nx * reach; b.y = max(A.BR, p.y + ny * reach); b.z = p.z + nz * reach
 	if p.hitCd > 0 then return end
 	p.hitCd = 0.4
@@ -284,8 +298,9 @@ local function afastar(g: Jogo)
 		for j = i + 1, #ps do
 			local a, b = ps[i], ps[j]
 			local dx, dy, dz = b.x - a.x, b.y - a.y, b.z - a.z
-			local d, m = dist3(dx, dy, dz), A.PR * 2
-			if d < m and d > 1e-4 then
+			local d = dist3(dx, dy, dz)
+			local m = if d > 1e-4 and d < A.PR * 2.4 then alcance(a, dx / d, dy / d, dz / d) + alcance(b, dx / d, dy / d, dz / d) else 0
+			if d < m then
 				local k = (m - d) / d / 2
 				a.x -= dx * k; a.y -= dy * k; a.z -= dz * k; b.x += dx * k; b.y += dy * k; b.z += dz * k
 			end

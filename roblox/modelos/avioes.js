@@ -155,7 +155,7 @@ export const AVIOES = [
     m.tubo([[0, 0.08, -1.55], [0.06, 0.1, -2.0], [-0.05, 0.13, -2.4], [0.03, 0.16, -2.66]], 0.045, 'anel'); for (const s of [-1, 1]) m.leme({ root: 0.05, span: 0.5, chord: 0.52, taper: 0.4, sweep: { z: -0.5, back: 0.36 }, fillet: 0.4 }, { x: s * 1.2, y: 0.06, tomba: s * 0.5, corte: 0.5 });
     m.cabine(0.42, topoDe(f)).navegacao(2.6, 0.02, -0.72).farol(0.3, 0.02, 1.86);
   }],
-  ['Flecha', 'Hélice atrás, asinhas na frente: vira a física do avesso', 300, m => {
+  ['Flecha', 'Hélice atrás e asinhas na frente: parece que voa de ré', 300, m => {
     const f = m.casco('corpo', [[-1.85, 0.3, 0.3, 0.06], [-1.6, 0.4, 0.4, 0.05], [-1.0, 0.54, 0.53, 0.03], [-0.3, 0.58, 0.56, 0.01], [0.4, 0.52, 0.5, 0], [1.1, 0.36, 0.35, -0.03], [1.7, 0.21, 0.21, -0.06], ...bico(1.7, 0.9, 0.21, 0.21, -0.06, -0.04, 1.15)]);
     m.por('escuro', new THREE.CircleGeometry(0.3, 28), { p: [0, 0.06, -1.84], r: [0, PI, 0], cor: ESC }); m.aro('anel', [0, 0.06, -1.85], 0.29, 0.045); m.helice([0, 0.06, -1.98], 0.98, { cubo: -0.2 });
     m.asa({ root: 0.35, span: 2.2, chord: 1.32, taper: 0.42, sweep: { z: -0.05, back: 0.82 }, y: -0.08, dihedral: 0.06, fillet: 0.3 }); m.asa({ root: 0.12, span: 1.02, chord: 0.46, taper: 0.62, sweep: { z: 1.82, back: 0.12 }, y: 0.02, dihedral: 0.08, fillet: 0.2 }, { corte: 0.62, filete: false });

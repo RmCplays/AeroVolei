@@ -7,6 +7,11 @@ import { LIVERIES, liveryCanvases, liveryThumb } from '../../src/liveries.js';
 import { buildBall, criarArena } from '../../src/court.js';
 import { MAPS, MAP_IDS, setMap } from '../../src/maps.js';
 import { ajuste } from '../../src/grafica.js';
+import { AVIOES, construir } from '../modelos/avioes.js';
+import { PILOTOS } from '../modelos/pilotos.js';
+import { PINTURAS } from '../modelos/pinturas.js';
+import { CORES, TURBOS, PARTICULAS, particula } from '../modelos/cores.js';
+import { aviao as montarAviao, cabine as montarCabine, cubo, pa, foto } from '../modelos/cena.js';
 
 const W = 5.4, lin = c => Math.round(255 * Math.min(1, Math.max(0, c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055)));
 const canvas = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
@@ -206,6 +211,7 @@ function exportarArena() {
 /* ---------- avião ----------
    Uma imagem de 512 x 1024 por avião: vista de cima (512 x 512), de lado (512 x 256) e a fuselagem aberta (512 x 256),
    usada só pelas pinturas contínuas. Uma máscara diz onde vai a cor do corpo, das pontas e do filete branco. */
+const ANTIGAS = LIVERIES.length; LIVERIES.push(...PINTURAS); // as da loja existem só no Roblox
 const TX = 512, TY = 1024, volta = i => !!i && LIVERIES[i][1].top === LIVERIES[i][1].side;
 const uvTopo = (x, z) => [x / W + 0.5, (0.5 - z / W) * 0.5], uvLado = (z, y) => [z / W + 0.5, 0.5 + (1 - (y + 1) / 2.7) * 0.25], uvTubo = (a, z) => [a / 6.28319 + 0.5, 0.75 + (0.5 - z / W) * 0.25];
 function pintadas(decal) {
@@ -251,17 +257,91 @@ function exportarAviao() {
   P.h.chamas = flame.children.map(o => P.malha({ ...ler(o.geometry), c: null }));
   // cabines
   P.h.cabines = COCKPITS.map((_, i) => {
-    const q = planeMesh(0, false, { ...{ paint: 1, tips: 7, ring: 2, turbo: 4, decal: 0 }, cockpit: i }).g, aqua = i === 1, cab = q.children.find(o => o.isGroup && Math.abs(o.position.z - 0.24) < 1e-6), inv = new THREE.Matrix4(); cab.updateMatrixWorld(true); inv.copy(cab.matrixWorld).invert();
-    const nos = new Map(), vivo = o => { for (let p = o; p && p !== cab; p = p.parent) for (const k of ['blink', 'swim', 'bubble', 'pant']) if (p.userData[k] !== undefined) return [k, p]; return ['', cab]; };
-    cab.traverse(o => {
-      if (!o.isMesh) return; const [tipo, dono] = vivo(o), base = tipo ? new THREE.Matrix4().multiplyMatrices(inv, dono.matrixWorld) : new THREE.Matrix4(), rel = tipo ? dono.matrixWorld.clone().invert().multiply(o.matrixWorld) : inv.clone().multiply(o.matrixWorld), mat = o.material;
-      const k = mat.transparent ? 'vidro' + mat.opacity : classe(mat) === 'gelo' ? 'liso' : classe(mat), ch = dono.uuid + '|' + k + '|' + (dupla(mat) ? 1 : 0); let tinta = mat.vertexColors ? null : mat.color; if (mat.emissive?.getHex()) tinta = mat.emissive;
-      if (!nos.has(ch)) nos.set(ch, { tipo, base, k, d: dupla(mat), v: tipo === 'bubble' ? dono.userData.bubble : undefined, l: [] }); nos.get(ch).l.push(ler(o.geometry, rel, tinta));
-    });
-    return { y: cab.position.y, e: cab.scale.x, aqua, nos: [...nos.values()].flatMap(n => (n.k === 'luz' ? P.porCor(P.malha(fundir(n.l)), 20) : [[P.malha(fundir(n.l))]]).map(([m, cor]) => ({ m, cor, k: n.k.replace(/[\d.]+$/, ''), t: n.k.startsWith('vidro') ? r4(1 - +n.k.slice(5)) : undefined, d: n.d, a: n.tipo || undefined, v: n.v, em: n.tipo ? lugar(n.base) : undefined }))) };
+    const q = planeMesh(0, false, { ...{ paint: 1, tips: 7, ring: 2, turbo: 4, decal: 0 }, cockpit: i }).g, cab = q.children.find(o => o.isGroup && Math.abs(o.position.z - 0.24) < 1e-6);
+    return { y: cab.position.y, e: cab.scale.x, aqua: i === 1, nos: nosDaCabine(P, cab) };
   });
-  P.h.nomes = { cores: COLORS, adesivos: DECALS.map(d => d[0]), cabines: COCKPITS.map(d => [d[0], d[1]]) }; P.h.volta = LIVERIES.map((_, i) => volta(i));
   return P.fim();
+}
+/** peças de uma cabine, com as que se mexem (piscar, nadar, bolhas) separadas */
+function nosDaCabine(P, cab) {
+  const inv = new THREE.Matrix4(), nos = new Map(), vivo = o => { for (let p = o; p && p !== cab; p = p.parent) for (const k of ['blink', 'swim', 'bubble', 'pant']) if (p.userData[k] !== undefined) return [k, p]; return ['', cab]; }; cab.updateMatrixWorld(true); inv.copy(cab.matrixWorld).invert();
+  cab.traverse(o => {
+    if (!o.isMesh) return; const [tipo, dono] = vivo(o), base = tipo ? new THREE.Matrix4().multiplyMatrices(inv, dono.matrixWorld) : new THREE.Matrix4(), rel = tipo ? dono.matrixWorld.clone().invert().multiply(o.matrixWorld) : inv.clone().multiply(o.matrixWorld), mat = o.material;
+    const k = mat.transparent ? 'vidro' + mat.opacity : classe(mat) === 'gelo' ? 'liso' : classe(mat), ch = dono.uuid + '|' + k + '|' + (dupla(mat) ? 1 : 0); let tinta = mat.vertexColors ? null : mat.color; if (mat.emissive?.getHex()) tinta = mat.emissive;
+    if (!nos.has(ch)) nos.set(ch, { tipo, base, k, d: dupla(mat), v: tipo === 'bubble' ? dono.userData.bubble : undefined, l: [] }); nos.get(ch).l.push(ler(o.geometry, rel, tinta));
+  });
+  return [...nos.values()].flatMap(n => (n.k === 'luz' ? P.porCor(P.malha(fundir(n.l)), 20) : [[P.malha(fundir(n.l))]]).map(([m, cor]) => ({ m, cor, k: n.k.replace(/[\d.]+$/, ''), t: n.k.startsWith('vidro') ? r4(1 - +n.k.slice(5)) : undefined, d: n.d, a: n.tipo || undefined, v: n.v, em: n.tipo ? lugar(n.base) : undefined })));
+}
+function exportarPiloto(i) { const P = new Pacote(), c = montarCabine(i); P.h.cabine = { y: c.position.y, e: c.scale.x, nos: nosDaCabine(P, c) }; return P.fim(); }
+
+/* ---------- aviões da loja: um pacote por modelo ----------
+   Corpo e pontas são peças separadas, cada uma com sua cor. "volta" é a versão para pinturas contínuas, com a fuselagem aberta. */
+function pintada(partes, tubo) {
+  const out = { p: [], n: [], c: null, uv: [], i: [] }, e = new THREE.Vector3(), g = new THREE.Vector3();
+  for (const q of partes) {
+    const o = ler(q.geo, q.m), id = o.i, mapa = new Map();
+    // a costura de baixo da fuselagem vai de -π a π; o ângulo de cada vértice veio com a forma
+    const vert = (k, carta) => { const c = k + carta; if (!mapa.has(c)) { mapa.set(c, out.p.length / 3); const [x, y, z] = [0, 1, 2].map(j => o.p[k * 3 + j]); out.p.push(x, y, z); out.n.push(...[0, 1, 2].map(j => o.n[k * 3 + j])); out.uv.push(...(carta === 't' ? uvTopo(x, z) : carta === 'l' ? uvLado(z, y) : uvTubo(q.ang[k], z))); } return mapa.get(c); };
+    for (let t = 0; t < id.length; t += 3) {
+      const k = [id[t], id[t + 1], id[t + 2]]; let carta = q.carta; if (tubo && q.ang) carta = 'b';
+      if (!carta) { // área projetada: escolhe a vista em que o triângulo aparece maior
+        const [a, b, c] = k.map(v => new THREE.Vector3(o.p[v * 3], o.p[v * 3 + 1], o.p[v * 3 + 2])); e.subVectors(b, a).cross(g.subVectors(c, a)); carta = Math.abs(e.x) > Math.abs(e.y) ? 'l' : 't';
+      }
+      out.i.push(...k.map(v => vert(v, carta)));
+    }
+  }
+  return out;
+}
+function medidas(lista) { const h = [0, 0, 0]; for (const g of lista) for (let i = 0; i < g.p.length; i++) h[i % 3] = Math.max(h[i % 3], Math.abs(g.p[i])); return h; }
+let classico;
+function medidasDoClassico() {
+  if (!classico) { const m = planeMesh(0, false, { paint: 1, tips: 7, ring: 2, turbo: 4, cockpit: 0, decal: 0 }); m.g.scale.setScalar(1); m.g.updateMatrixWorld(true); classico = medidas(m.g.children.filter(o => o.isMesh && !(o.geometry.type === 'OctahedronGeometry')).map(o => ler(o.geometry, o.matrix))); }
+  return classico;
+}
+/** Zona de contato: mesma "quantidade" da bola de raio 1.7 do avião clássico, só esticada para o formato do modelo. Ninguém ganha alcance pagando. */
+function eixos(h) {
+  const b = medidasDoClassico(), k = h.map((v, i) => Math.sqrt(v / b[i])), med = Math.cbrt(k[0] * k[1] * k[2]); let e = k.map(v => Math.min(1.12, Math.max(0.88, v / med)));
+  const m = Math.cbrt(e[0] * e[1] * e[2]); return e.map(v => Math.round(1.7 * v / m * 1000) / 1000);
+}
+function exportarModelo(n) {
+  const P = new Pacote(), m = construir(n - 1), por = t => m.partes.filter(p => p.tipo === t); P.h.pecas = {};
+  for (const [nome, tipo, tubo] of [['corpo', 'corpo', false], ['pontas', 'pontas', false], ['corpoVolta', 'corpo', true], ['pontasVolta', 'pontas', true]]) { const l = por(tipo); if (l.length) P.h.pecas[nome] = partir(pintada(l, tubo), 18000).map(g => P.malha(g)); }
+  for (const t of ['filete', 'anel']) { const l = por(t); if (l.length) P.h.pecas[t] = [P.malha({ ...fundir(l.map(q => ler(q.geo, q.m))), c: null })]; }
+  for (const t of ['metal', 'escuro']) { const l = por(t); if (l.length) P.h.pecas[t] = partir(fundir(l.map(q => ler(q.geo, q.m, new THREE.Color(q.cor ?? 0xffffff)))), 18000).map(g => P.malha(g)); }
+  const luz = m.luzes.map(([p, r, c]) => ler(new THREE.SphereGeometry(1, 8, 6), new THREE.Matrix4().compose(V3(p), new THREE.Quaternion(), V3(typeof r === 'number' ? [r, r, r] : r)), new THREE.Color(c)));
+  P.h.luzes = luz.length ? P.porCor(P.malha(fundir(luz)), 20) : [];
+  P.h.helices = m.helices.map(h => {
+    const pas = Array.from({ length: h.pas }, (_, i) => ler(pa(h.larga), new THREE.Matrix4().makeRotationZ(i / h.pas * Math.PI * 2 + 0.3).scale(V3([h.r, h.r, h.r])), new THREE.Color(0x1a1e27)));
+    return { p: h.p, eixo: h.eixo, vel: h.vel, cubo: P.malha({ ...ler(cubo(h.cubo)), c: null }, 'cubo' + h.cubo), pas: P.malha(fundir(pas), ['pas', h.r, h.pas, h.larga].join()) };
+  });
+  const c = medidas(m.partes.map(q => ler(q.geo, q.m)));
+  P.h.jatos = m.jatos; P.h.rastros = m.rastros.map(r4); P.h.alto = m.alto; P.h.cab = { dy: r4(m.cab.dy), z: m.cab.z }; P.h.meia = c.map(r4);
+  P.imagem('detalhe', detalheDe(m)); return P.fim();
+}
+const V3 = p => new THREE.Vector3(...p);
+/** painéis e sombra de cada modelo, a partir das próprias formas */
+function detalheDe(m) {
+  const cv = canvas(TX, TY), c = cv.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, TX, TY); c.lineJoin = 'round';
+  const L = (f, l, w = 1.1, o = 0.32, k = '20,24,34') => { c.strokeStyle = `rgba(${k},${o})`; c.lineWidth = w; c.beginPath(); l.forEach(q => { const [u, v] = f(...q); c.lineTo(u * TX, v * TY); }); c.stroke(); };
+  if (m.linhas.papel) { // folha de caderno
+    for (let z = -2.6; z < 2.7; z += 0.24) { L(uvTopo, [[-2.7, z], [2.7, z]], 1.4, 0.5, '90,130,190'); L(uvLado, [[z, -1], [z, 1.7]], 1.2, 0.4, '90,130,190'); } for (const s of [-1, 1]) { L(uvTopo, [[s * 0.05, 2.6], [s * 1.5, -1.95]], 1.6, 0.4); L(uvTopo, [[s * 0.42, -2.6], [s * 0.42, 2.6]], 1.4, 0.45, '190,80,80'); }
+    return cv;
+  }
+  if (m.linhas.disco) { for (const r of [0.75, 1.25, 1.75, 2.2]) L(uvTopo, Array.from({ length: 65 }, (_, i) => [Math.cos(i / 32 * Math.PI) * r, Math.sin(i / 32 * Math.PI) * r]), 1.2, 0.3); for (let i = 0; i < 20; i++) { const a = i / 20 * Math.PI * 2; L(uvTopo, [[Math.cos(a) * 1.25, Math.sin(a) * 1.25], [Math.cos(a) * 2.2, Math.sin(a) * 2.2]], 1.1, 0.26); } }
+  for (const [q, f] of m.linhas.corpo.entries()) {
+    const z0 = f.ler(0)[0], z1 = f.ler(f.n)[0], n = q ? 2 : 4; if (z1 - z0 < 0.9) continue;
+    for (let i = 1; i <= n; i++) {
+      let a = 0; for (let t = 0; t <= f.n; t += 0.05) if (f.ler(t)[0] <= z0 + (z1 - z0) * (i / (n + 1))) a = t; const [z, rx, ry, cy] = f.ler(a);
+      L(uvTopo, [[f.x - rx * 0.75, z], [f.x + rx * 0.75, z]]); L(uvLado, [[z, f.y + cy - ry * 0.85], [z, f.y + cy + ry * 0.85]]); if (!q) L(uvTubo, [[-3.1, z], [3.1, z]]);
+    }
+    if (!q) { const l = [], b = []; for (let t = f.n * 0.2; t <= f.n * 0.82; t += f.n / 24) { const [z, , ry, cy] = f.ler(t); l.push([z, f.y + cy + ry * 0.4]); b.push([z, f.y + cy - ry * 0.5]); } L(uvLado, l, 1, 0.2); L(uvLado, b, 1, 0.2); for (const a of [-1.05, 1.05, -2.1, 2.1]) L(uvTubo, [[a, z0 + (z1 - z0) * 0.2], [a, z0 + (z1 - z0) * 0.8]], 1, 0.2); }
+  }
+  for (const { f, x, z } of m.linhas.asas) for (const l of [-1, 1]) {
+    const q = (s, u) => { const w = f(s); return [l * w.x + x, w.lead - w.c * u + z]; }, grande = f(0).c > 0.7 && f(1).x > 1.4;
+    L(uvTopo, [q(0.16, 0.74), q(0.52, 0.74)], 1.4, 0.42); L(uvTopo, [q(0.55, 0.74), q(0.88, 0.74), q(0.88, 0.98)], 1.6, 0.48); L(uvTopo, [q(0.55, 0.74), q(0.55, 0.98)], 1.4, 0.42); if (grande) { L(uvTopo, [q(0.08, 0.2), q(0.9, 0.2)], 1, 0.24); for (const s of [0.24, 0.42, 0.6]) L(uvTopo, [q(s, 0.05), q(s, 0.73)], 1, 0.26); }
+  }
+  const g = c.createLinearGradient(0, 512 + (1 - 1.35 / 2.7) * 256, 0, 512 + (1 - 0.5 / 2.7) * 256); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.17)'); c.fillStyle = g; c.fillRect(0, 512 + (1 - 1.35 / 2.7) * 256, TX, 0.85 / 2.7 * 256);
+  return cv;
 }
 /** painéis, rebites e fuligem em cinza: multiplica a pintura */
 function detalhe() {
@@ -307,7 +387,12 @@ const SLIDES = [
 const svg = async (dentro, vb, w, h) => { const im = new Image(); im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}" width="${w}" height="${h}"><defs><marker id="tip" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="3.4" markerHeight="3.4" orient="auto"><path d="M0 0L10 5L0 10Z" fill="context-stroke"/></marker></defs>${dentro}</svg>`); await im.decode(); return im; };
 async function exportarTelas() {
   const P = new Pacote(), th = canvas(512, 512), c = th.getContext('2d'); // miniaturas das pinturas: 8 por linha, 64 cada
-  for (let i = 1; i < LIVERIES.length; i++) c.drawImage(liveryThumb(i), (i % 8) * 64, Math.floor(i / 8) * 64, 64, 64); P.imagem('pinturas', th);
+  for (let i = 1; i < ANTIGAS; i++) c.drawImage(liveryThumb(i), (i % 8) * 64, Math.floor(i / 8) * 64, 64, 64); P.imagem('pinturas', th);
+  // as da loja vão em imagens de 32, para cada uma ter suas próprias cores
+  P.h.lotes = { primeira: ANTIGAS, por: 32 }; for (let q = 0; q * 32 < PINTURAS.length; q++) { const v = canvas(512, 256), k = v.getContext('2d'); for (let i = 0; i < 32 && q * 32 + i < PINTURAS.length; i++) k.drawImage(liveryThumb(ANTIGAS + q * 32 + i), i % 8 * 64, Math.floor(i / 8) * 64, 64, 64); P.imagem('loja' + (q + 1), v); }
+  // pilotos: só a cabeça, 16 por imagem; aviões: 17, 4 por linha
+  const np = COCKPITS.length + PILOTOS.length; for (let q = 0; q * 16 < np; q++) { const v = canvas(512, 256), k = v.getContext('2d'); for (let i = 0; i < 16 && q * 16 + i < np; i++) { const n = q * 16 + i, g = montarCabine(n); g.position.set(0, 0, 0); g.scale.setScalar(1); const y = n === 1 ? 0.52 : 0.66; k.drawImage(foto(g, 128, 128, [1.1, y + 0.55, 3.2], [0, y, 0], { fov: 29 }), i % 8 * 64, Math.floor(i / 8) * 128 + 32, 64, 64); } P.imagem('pilotos' + (q + 1), v); }
+  const av = canvas(768, 700), ka = av.getContext('2d'); for (let i = 0; i <= AVIOES.length; i++) ka.drawImage(foto(montarAviao(i, { piloto: 0, corpo: 0x8d99a6, pontas: 0xcba63f }), 384, 280, [5.4, 3.7, 7.6], [0, 0.18, 0], { fov: 30 }), i % 4 * 192, Math.floor(i / 4) * 140, 192, 140); P.imagem('avioes', av);
   const em = canvas(576, 96), e = em.getContext('2d'); for (let i = 0; i < 6; i++) e.drawImage(await svg(emblem(i, TIERS[i]), '0 0 100 100', 96, 96), i * 96, 0); P.imagem('emblemas', em);
   for (let i = 0; i < SLIDES.length; i++) { const s = canvas(600, 320); s.getContext('2d').drawImage(await svg(SLIDES[i][1], '0 0 600 320', 600, 320), 0, 0); P.imagem('aula' + (i + 1), s); }
   // ícones do menu, brancos, 64 cada, na ordem de window.icones
@@ -315,4 +400,16 @@ async function exportarTelas() {
   for (const [i, [nome, d, cheio]] of window.icones.entries()) { P.h.icones[nome] = i; k.drawImage(await svg(`<g ${cheio ? 'fill="#fff"' : 'fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"'}>${d}</g>`, '0 0 24 24', 64, 64), i * 64, 0); } P.imagem('icones', ic);
   P.h.aulas = SLIDES.map(s => [s[0], s[2]]); return P.fim();
 }
-window.exportar = { mapas: MAP_IDS, pinturas: LIVERIES.length, mapa: exportarMapa, arena: exportarArena, aviao: exportarAviao, pintura: exportarPintura, telas: exportarTelas };
+window.exportar = { mapas: MAP_IDS, pinturas: LIVERIES.length, mapa: exportarMapa, arena: exportarArena, aviao: exportarAviao, pintura: exportarPintura, telas: exportarTelas, piloto: exportarPiloto, modelo: exportarModelo, pilotos: [COCKPITS.length, COCKPITS.length + PILOTOS.length], modelos: AVIOES.length, particula: n => particula(n).toDataURL(), particulas: Object.keys(PARTICULAS), catalogo };
+/** lista de tudo que existe na garagem, com preços: vira src/comum/Catalogo.luau */
+function catalogo() {
+  const opaca = i => { const s = liveryCanvases(i); return [s.top, s.side].every(v => { const d = v.getContext('2d').getImageData(0, 0, v.width, v.height).data; for (let k = 3; k < d.length; k += 4 * 37) if (d[k] < 250) return false; return true; }); };
+  const meio = c => c[Math.floor(c.length / 2)];
+  return {
+    cores: [...COLORS.map(([n, h]) => ({ n, h: h ?? undefined })), ...CORES.map(o => ({ n: o.n, h: meio(o.c), p: o.p, t: o.t, c: o.c }))],
+    turbos: [...COLORS.map(([n, h]) => ({ n, h: h ?? undefined })), ...TURBOS.map(o => ({ n: o.n, h: o.c[1], p: o.p, c: o.c, fx: o.fx, e: o.e }))],
+    adesivos: LIVERIES.map((l, i) => ({ n: l[0], p: l[3], volta: volta(i) || undefined, opaca: i > 0 && opaca(i) || undefined })),
+    pilotos: [...COCKPITS.map(c => ({ n: c[1] })), ...PILOTOS.map(c => ({ n: c[1], p: c[3] }))],
+    avioes: [{ n: 'Clássico', d: 'O avião de sempre' }, ...AVIOES.map(([n, d, p], i) => ({ n, d, p, eixos: eixos(medidas(construir(i).partes.map(q => ler(q.geo, q.m)))) }))],
+  };
+}
