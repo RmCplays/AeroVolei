@@ -440,7 +440,7 @@ function acoes.guardar()
 	task.spawn(function()
 		local ok, cod, motivo = pcall(function() return canais.Buscar:InvokeServer("guardar", r) end)
 		guardando = false
-		if ok and cod then local t = "Código do replay: " .. cod .. (if motivo then ` ({motivo})` else ""); codigoDe[r] = cod; Hud.aviso(t); Telas.erro(t)
+		if ok and cod then codigoDe[r] = cod; Hud.aviso("Código do replay: " .. cod); Telas.erro("Código do replay: " .. cod)
 		else Hud.aviso(if ok and motivo then motivo else "Não deu para guardar agora.") end
 	end)
 end

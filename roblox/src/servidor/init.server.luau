@@ -5,7 +5,6 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local HttpService = game:GetService("HttpService")
 local TeleportService = game:GetService("TeleportService")
-local PolicyService = game:GetService("PolicyService")
 local Comum = game:GetService("ReplicatedStorage").Comum
 local Regras = require(Comum.Regras)
 local Estado = require(Comum.Estado)
@@ -27,7 +26,7 @@ type Sala = { cod: string, dono: any, gente: { any }, times: { [number]: number 
 type Pessoa = {
 	player: Player, id: number, nome: string, pontos: Nuvem.Pontos?, prefs: any, prefsLidas: boolean, sujas: boolean,
 	fila: number?, indo: number?, sala: Sala?, partida: Partida.Partida?, volta: Nuvem.Volta?,
-	gasto: { [string]: { t: number, n: number } }, guardou: number, compartilha: boolean?, -- o Roblox deixa trocar conteúdo com outros? nil = ainda não respondeu
+	gasto: { [string]: { t: number, n: number } }, guardou: number,
 	naFila: number,
 	itens: Vendas.Meus?, dono: boolean, solo: boolean, -- itens comprados (nil = ainda não lidos); dono do jogo pode ligar o uso grátis; solo: jogando sozinho no aparelho
 }
@@ -431,14 +430,6 @@ canais.Comando.OnServerEvent:Connect(function(player: Player, b: any)
 	local id, seq, lista = Estado.lerComandos(b)
 	if id and s.partida.id == id then s.partida:comandos(s.id, seq, lista) end
 end)
--- regra do Roblox por país e idade: sem essa permissão, a pessoa só guarda e abre os próprios replays. Na dúvida, não
-local function compartilha(s: Pessoa): boolean
-	if s.compartilha == nil then
-		local ok, v = pcall(function() return (PolicyService :: any):GetPolicyInfoForPlayerAsync(s.player) end)
-		if ok and type(v) == "table" then s.compartilha = v.IsContentSharingAllowed == true end
-	end
-	return s.compartilha == true
-end
 canais.Buscar.OnServerInvoke = function(player: Player, tipo: any, a: any, b: any): (any, any)
 	local s = pessoas[player]
 	if not s then return nil, nil end
@@ -447,22 +438,20 @@ canais.Buscar.OnServerInvoke = function(player: Player, tipo: any, a: any, b: an
 		return Pacotes.parte(a, b)
 	elseif tipo == "replay" then
 		if type(a) ~= "string" or #a > 12 or not pode(s, "replay", 0.5) then return nil, "Espere um pouco e tente de novo." end
-		local bruto, autor, so = Nuvem.lerReplay(string.upper(a))
+		-- só quem gravou abre: replay aberto por outros vira "compartilhar conteúdo" e limita o jogo a maiores de 16
+		local bruto, autor = Nuvem.lerReplay(string.upper(a))
+		if bruto and autor ~= s.id then return nil, "Esse código só abre para quem gravou." end
 		local r = Gravacao.conferir(bruto)
-		if r and autor ~= s.id then
-			if so then r = nil elseif not compartilha(s) then return nil, "O Roblox não deixa abrir replays de outras pessoas nesta conta." end
-		end
 		return r, if r then nil else "Não achei replay com esse código."
 	elseif tipo == "guardar" then
 		if relogio() - s.guardou < 15 then return nil, "Espere um pouco e tente de novo." end
 		s.guardou = relogio()
 		local r = Gravacao.conferir(a)
 		if not r then return nil, "Esse replay não pode ser salvo." end
-		-- o replay será visto por outras pessoas: só valem nomes de quem passou por este servidor
+		-- só valem nomes de quem passou por este servidor
 		for _, p in r.pilotos do if not nomesVistos[p.nome] then p.nome = "Piloto" end end
-		local so = not compartilha(s)
-		local cod = Nuvem.guardarReplay(r, s.id, so)
-		return cod, if cod then (if so then "só você consegue abrir" else nil) else "O Roblox não deixou salvar agora. Tente de novo daqui a pouco."
+		local cod = Nuvem.guardarReplay(r, s.id)
+		return cod, if cod then nil else "O Roblox não deixou salvar agora. Tente de novo daqui a pouco."
 	end
 	return nil, nil
 end

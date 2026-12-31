@@ -529,7 +529,7 @@ function telas.replays(c, pai)
 	local tem = T.temReplay()
 	local b = U.botao(c, pai, 0, y + 4.6, 24.5, 4.8, "Última partida", "placa", function() faz("ver") end, { nota = "Assistir com visão geral", icone = "tocar" })
 	b.ligar(tem); if tem then b.item.prioridade = 1 end
-	local g = U.botao(c, pai, 0, y + 10, 24.5, 4.8, "Guardar", "placa", function() faz("guardar") end, { nota = "Cria um código para rever ou mandar", icone = "baixar" })
+	local g = U.botao(c, pai, 0, y + 10, 24.5, 4.8, "Guardar", "placa", function() faz("guardar") end, { nota = "Cria um código para você rever", icone = "baixar" })
 	g.ligar(tem)
 	U.titulo(pai, 0, y + 16.4, 26, "Abrir por código")
 	local campo: TextBox
@@ -537,7 +537,7 @@ function telas.replays(c, pai)
 	campo = U.campo(c, pai, 0.3, y + 18, 13, "Código", 7, abre)
 	U.botao(c, pai, 14, y + 18, 8, 2.9, "Abrir", "normal", abre)
 	erro = U.texto(pai, 0.3, y + 21.4, 34, 1.6, "", { t = 1.1, cor = Color3.fromRGB(255, 185, 159) })
-	U.nota(pai, 0.3, y + 23.6, 27, 5, "O código também pode ser criado no fim da partida ou na pausa. Para mandar em vídeo, abra o replay e use a captura do próprio Roblox.")
+	U.nota(pai, 0.3, y + 23.6, 27, 5, "O código só abre para você, e também pode ser criado no fim da partida ou na pausa. Para mostrar a alguém, abra o replay e grave com a captura do Roblox.")
 end
 local pagina = 1
 function telas.tutorial(c, pai)
